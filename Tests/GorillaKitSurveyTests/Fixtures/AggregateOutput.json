@@ -1,0 +1,13 @@
+{
+  "by_question": {
+    "q1": {
+      "count": 5,
+      "type": "single_choice",
+      "buckets": {
+        "yes": 3,
+        "no": 2
+      }
+    }
+  },
+  "total": 5
+}

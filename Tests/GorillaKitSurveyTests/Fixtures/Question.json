@@ -1,0 +1,10 @@
+{
+  "id": "q1",
+  "prompt": "Pick one",
+  "type": "single_choice",
+  "required": true,
+  "choices": [
+    {"id": "yes", "label": "Yes"},
+    {"id": "no", "label": "No"}
+  ]
+}

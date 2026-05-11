@@ -1,0 +1,195 @@
+import Foundation
+
+// PasskeyClient drives the WebAuthn registration + assertion ceremonies
+// end-to-end against gkit-auth. Construct a PasskeyClient via the
+// AuthClient `signInWithPasskey` / `enrollPasskey` entry points; direct
+// instantiation is reserved for tests.
+//
+// Concurrency: the client is stateless — each ceremony is a discrete
+// async call that walks /v1/factors/webauthn/{registration,assertion}/
+// {begin,finish} or /v1/sessions/webauthn. Concurrent enrollments are
+// safe (server-side challenge handling serialises them).
+internal final class PasskeyClient: @unchecked Sendable {
+    private let baseURL: URL
+    private let urlSession: URLSession
+    private let driver: PasskeyDriver
+    private let rpID: String
+
+    init(baseURL: URL, urlSession: URLSession, driver: PasskeyDriver, rpID: String) {
+        self.baseURL = baseURL
+        self.urlSession = urlSession
+        self.driver = driver
+        self.rpID = rpID
+    }
+
+    // register drives the full registration ceremony for the supplied
+    // bearer-authenticated principal: GET options, run the
+    // ASAuthorization registration request, POST the response, return
+    // the new factor id.
+    func register(authToken: String, displayName: String) async throws -> UUID {
+        let beginResp = try await postBegin(
+            path: "/v1/factors/webauthn/registration/begin",
+            authToken: authToken,
+            body: EmptyBody()
+        )
+        let begin = try parseRegistrationBegin(beginResp)
+        let attestation = try await driver.register(
+            rpID: rpID,
+            userID: begin.userID,
+            userName: displayName,
+            challenge: begin.challenge
+        )
+        let resp: FactorRegistrationFinishResponse = try await postRaw(
+            path: "/v1/factors/webauthn/registration/finish",
+            authToken: authToken,
+            body: attestation.rawJSON
+        )
+        return resp.factorId
+    }
+
+    // signIn drives the discoverable-credential authentication
+    // ceremony AND mints a session via /v1/sessions/webauthn. Returns
+    // the access + refresh tokens and the resolved principal id.
+    func signIn() async throws -> PostSessionWebAuthnResponse {
+        let beginResp = try await postBegin(
+            path: "/v1/factors/webauthn/assertion/begin",
+            authToken: nil,
+            body: EmptyBody()
+        )
+        let begin = try parseAssertionBegin(beginResp)
+        let assertion = try await driver.assert(
+            rpID: rpID,
+            challenge: begin.challenge,
+            allowCredentials: begin.allowCredentialIDs
+        )
+        return try await postRaw(
+            path: "/v1/sessions/webauthn",
+            authToken: nil,
+            body: assertion.rawJSON
+        )
+    }
+
+    // MARK: - Wire
+
+    private struct EmptyBody: Encodable {}
+
+    private struct RegistrationBegin {
+        let challenge: Data
+        let userID: Data
+    }
+
+    private struct AssertionBegin {
+        let challenge: Data
+        let allowCredentialIDs: [Data]
+    }
+
+    private func parseRegistrationBegin(_ data: Data) throws -> RegistrationBegin {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let options = root["options"] as? [String: Any],
+              let response = options["publicKey"] as? [String: Any] ?? options["response"] as? [String: Any] ?? options as [String: Any]?,
+              let challenge = (response["challenge"] as? String).flatMap({ Data(base64URLEncoded: $0) }) else {
+            throw AuthError.passkeyFailed(message: "registration/begin: invalid response shape")
+        }
+        let userID: Data
+        if let user = response["user"] as? [String: Any], let idStr = user["id"] as? String,
+           let bytes = Data(base64URLEncoded: idStr) {
+            userID = bytes
+        } else {
+            userID = Data()
+        }
+        return RegistrationBegin(challenge: challenge, userID: userID)
+    }
+
+    private func parseAssertionBegin(_ data: Data) throws -> AssertionBegin {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let options = root["options"] as? [String: Any],
+              let response = options["publicKey"] as? [String: Any] ?? options["response"] as? [String: Any] ?? options as [String: Any]?,
+              let challenge = (response["challenge"] as? String).flatMap({ Data(base64URLEncoded: $0) }) else {
+            throw AuthError.passkeyFailed(message: "assertion/begin: invalid response shape")
+        }
+        var allow: [Data] = []
+        if let list = response["allowCredentials"] as? [[String: Any]] {
+            for item in list {
+                if let idStr = item["id"] as? String, let bytes = Data(base64URLEncoded: idStr) {
+                    allow.append(bytes)
+                }
+            }
+        }
+        return AssertionBegin(challenge: challenge, allowCredentialIDs: allow)
+    }
+
+    private func postBegin<Body: Encodable>(path: String, authToken: String?, body: Body) async throws -> Data {
+        var url = baseURL
+        url.appendPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let authToken {
+            request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(body)
+        return try await runHTTP(request)
+    }
+
+    private func postRaw<Resp: Decodable>(path: String, authToken: String?, body: Data) async throws -> Resp {
+        var url = baseURL
+        url.appendPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let authToken {
+            request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = body
+        let data = try await runHTTP(request)
+        do {
+            return try JSONDecoder().decode(Resp.self, from: data)
+        } catch {
+            throw AuthError.decode(message: "\(error)")
+        }
+    }
+
+    private func runHTTP(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await urlSession.data(for: request)
+        } catch let urlError as URLError {
+            throw AuthError.network(code: urlError.code.rawValue)
+        } catch {
+            throw AuthError.network(code: -1)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw AuthError.unexpectedStatus(status: 0, code: nil)
+        }
+        if (200..<300).contains(http.statusCode) {
+            return data
+        }
+        let isProblem = http.value(forHTTPHeaderField: "Content-Type")?
+            .lowercased().contains("application/problem+json") ?? false
+        let code: String?
+        if isProblem, let doc = try? JSONDecoder().decode(ProblemDocument.self, from: data) {
+            code = doc.code
+        } else {
+            code = nil
+        }
+        throw AuthErrorMapper.map(status: http.statusCode, code: code)
+    }
+}
+
+// Data <-> base64url helpers. Production passkey responses ship as
+// base64url strings on the wire; AuthenticationServices delivers the
+// same shape from the iOS side (see Data.base64URLEncodedString in
+// AppleSignInDriver.swift).
+internal extension Data {
+    init?(base64URLEncoded s: String) {
+        var b = s
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while b.count % 4 != 0 { b.append("=") }
+        guard let d = Data(base64Encoded: b) else { return nil }
+        self = d
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "buckets": {
+    "yes": 3,
+    "no": 2
+  },
+  "count": 5,
+  "type": "single_choice"
+}
