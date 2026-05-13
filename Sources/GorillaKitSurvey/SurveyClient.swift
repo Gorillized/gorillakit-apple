@@ -187,9 +187,10 @@ public final class SurveyClient: @unchecked Sendable {
         await pump.forceFlush()
     }
 
-    // For tests and Subtask C consumers: number of entries currently
-    // sitting in the durable queue.
-    internal func pendingCount() async -> Int {
+    // Number of entries currently sitting in the durable queue. Public
+    // so adapters can use "did the queue drain?" as a coarse observable
+    // for submit success while submit/flush remain non-throwing.
+    public func pendingCount() async -> Int {
         await queue.count()
     }
 

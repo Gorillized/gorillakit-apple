@@ -484,6 +484,102 @@ public struct ProjectCreateOutput: Codable, Sendable {
     }
 }
 
+public struct ProjectListInfo: Codable, Sendable {
+    public let createdAt: Date
+    public let definitionCount: Int
+    public let id: UUID
+    public let name: String
+    public let responseCount: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case definitionCount = "definition_count"
+        case id
+        case name
+        case responseCount = "response_count"
+    }
+
+    public init(
+        createdAt: Date,
+        definitionCount: Int,
+        id: UUID,
+        name: String,
+        responseCount: Int
+    ) {
+        self.createdAt = createdAt
+        self.definitionCount = definitionCount
+        self.id = id
+        self.name = name
+        self.responseCount = responseCount
+    }
+}
+
+public struct ProjectListInput: Codable, Sendable {
+    public let cursor: String?
+    public let limit: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor
+        case limit
+    }
+
+    public init(
+        cursor: String? = nil,
+        limit: Int? = nil
+    ) {
+        self.cursor = cursor
+        self.limit = limit
+    }
+}
+
+public struct ProjectListOutput: Codable, Sendable {
+    public let nextCursor: String?
+    public let projects: [ProjectListOutputProjectsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case nextCursor = "next_cursor"
+        case projects
+    }
+
+    public init(
+        nextCursor: String? = nil,
+        projects: [ProjectListOutputProjectsItem]
+    ) {
+        self.nextCursor = nextCursor
+        self.projects = projects
+    }
+}
+
+public struct ProjectListOutputProjectsItem: Codable, Sendable {
+    public let createdAt: Date
+    public let definitionCount: Int
+    public let id: UUID
+    public let name: String
+    public let responseCount: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case definitionCount = "definition_count"
+        case id
+        case name
+        case responseCount = "response_count"
+    }
+
+    public init(
+        createdAt: Date,
+        definitionCount: Int,
+        id: UUID,
+        name: String,
+        responseCount: Int
+    ) {
+        self.createdAt = createdAt
+        self.definitionCount = definitionCount
+        self.id = id
+        self.name = name
+        self.responseCount = responseCount
+    }
+}
+
 public struct Question: Codable, Sendable {
     public let choices: [QuestionChoicesItem]?
     public let id: String

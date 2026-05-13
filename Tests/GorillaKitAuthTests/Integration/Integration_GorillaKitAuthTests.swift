@@ -4,7 +4,7 @@ import XCTest
 
 // Integration test for the GorillaKitAuth SDK against a real
 // gkit-auth + Postgres + middleware-loop running in-process via the
-// Go testenv harness (src/auth/sdk/ios/integration/testenv).
+// Go testenv harness (src/auth/sdk/apple/integration/testenv).
 //
 // Skipped when TESTENV_BIN is unset (e.g., on CI runners without
 // Docker) or when the harness fails to bring up. The Makefile target
