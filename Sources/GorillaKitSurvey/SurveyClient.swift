@@ -19,6 +19,7 @@ public final class SurveyClient: @unchecked Sendable {
     internal static let logSubsystem = "com.gorillakit.survey.sdk"
 
     private let baseURL: URL
+    private let apiKey: String?
     private let session: URLSession
     private let cache: DefinitionCache
     private let queue: ResponseQueue
@@ -33,18 +34,23 @@ public final class SurveyClient: @unchecked Sendable {
     // bypass the protocol cache (so the SDK's own ETag store is the
     // only cache) and starts the production reachability + foreground
     // listeners.
-    public convenience init(baseURL: URL) {
+    //
+    // `apiKey` is the project's key, sent as a bearer token with every
+    // request. A gkit host that requires project keys refuses requests
+    // without it; pass the publishable key (`gk_pub_…`).
+    public convenience init(baseURL: URL, apiKey: String? = nil) {
         let session = URLSession(configuration: SurveyClient.makeDefaultConfiguration())
-        self.init(baseURL: baseURL, urlSession: session)
+        self.init(baseURL: baseURL, urlSession: session, apiKey: apiKey)
     }
 
     // Test/advanced init — caller supplies a URLSession (must be
     // configured with `urlCache = nil` and
     // `requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData`,
     // or use `SurveyClient.makeDefaultConfiguration()` as the basis).
-    public convenience init(baseURL: URL, urlSession: URLSession) {
+    public convenience init(baseURL: URL, urlSession: URLSession, apiKey: String? = nil) {
         self.init(
             baseURL: baseURL,
+            apiKey: apiKey,
             urlSession: urlSession,
             cache: DefinitionCache(root: DefinitionCache.defaultRoot()),
             queue: ResponseQueue(rootDir: ResponseQueue.defaultRoot()),
@@ -60,6 +66,7 @@ public final class SurveyClient: @unchecked Sendable {
     // debounce window, and skip the production listener wiring.
     internal init(
         baseURL: URL,
+        apiKey: String? = nil,
         urlSession: URLSession,
         cache: DefinitionCache,
         queue: ResponseQueue,
@@ -70,6 +77,7 @@ public final class SurveyClient: @unchecked Sendable {
         startListeners: Bool = false
     ) {
         self.baseURL = baseURL
+        self.apiKey = apiKey
         self.session = urlSession
         self.cache = cache
         self.queue = queue
@@ -83,6 +91,7 @@ public final class SurveyClient: @unchecked Sendable {
         // self, so there's no retain cycle.
         let session = urlSession
         let base = baseURL
+        let key = apiKey
         let policy = retryPolicy
         let sleep = sleeper
         let log = self.submissionLog
@@ -90,6 +99,7 @@ public final class SurveyClient: @unchecked Sendable {
             await SurveyClient.submitEntry(
                 entry: entry,
                 baseURL: base,
+                apiKey: key,
                 session: session,
                 retryPolicy: policy,
                 sleeper: sleep,
@@ -223,6 +233,7 @@ public final class SurveyClient: @unchecked Sendable {
         if let etag, bodyPresent {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
+        Self.authorize(&request, apiKey: apiKey)
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
@@ -271,6 +282,7 @@ public final class SurveyClient: @unchecked Sendable {
     fileprivate static func submitEntry(
         entry: QueueEntry,
         baseURL: URL,
+        apiKey: String?,
         session: URLSession,
         retryPolicy: RetryPolicy,
         sleeper: Sleeper,
@@ -293,6 +305,7 @@ public final class SurveyClient: @unchecked Sendable {
                 entry: entry,
                 body: body,
                 baseURL: baseURL,
+                apiKey: apiKey,
                 session: session
             )
             switch outcome {
@@ -334,6 +347,13 @@ public final class SurveyClient: @unchecked Sendable {
         return .giveUpTransient
     }
 
+    // Sends the project key, when there is one, as a bearer token.
+    private static func authorize(_ request: inout URLRequest, apiKey: String?) {
+        if let apiKey, !apiKey.isEmpty {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
     private enum SubmitOutcome {
         case accepted
         case duplicate
@@ -347,6 +367,7 @@ public final class SurveyClient: @unchecked Sendable {
         entry: QueueEntry,
         body: Data,
         baseURL: URL,
+        apiKey: String?,
         session: URLSession
     ) async -> SubmitOutcome {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/responses"))
@@ -355,6 +376,7 @@ public final class SurveyClient: @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(entry.idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
+        authorize(&request, apiKey: apiKey)
         request.httpBody = body
 
         do {

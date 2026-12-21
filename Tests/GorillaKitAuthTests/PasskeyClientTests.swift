@@ -13,6 +13,7 @@ final class FakePasskeyDriver: PasskeyDriver, @unchecked Sendable {
     var registerObservedUserID: Data?
     var registerResult: PasskeyAttestationResult?
     var registerError: Error?
+    var registerCalls = 0
 
     var assertObservedRPID: String?
     var assertObservedChallenge: Data?
@@ -26,6 +27,7 @@ final class FakePasskeyDriver: PasskeyDriver, @unchecked Sendable {
         userName: String,
         challenge: Data
     ) async throws -> PasskeyAttestationResult {
+        registerCalls += 1
         registerObservedRPID = rpID
         registerObservedUserID = userID
         registerObservedUserName = userName

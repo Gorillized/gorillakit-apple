@@ -6,6 +6,7 @@ final class AuthErrorTests: XCTestCase {
         let cases: [(String, AuthError)] = [
             ("E_AUTH_APPLE_TOKEN_INVALID", .appleTokenInvalid),
             ("E_AUTH_PRINCIPAL_DELETED", .principalDeleted),
+            ("E_AUTH_PRINCIPAL_DELETION_PENDING", .principalDeletionPending),
             ("E_AUTH_SESSION_NOT_FOUND", .sessionNotFound),
             ("E_AUTH_SESSION_EXPIRED", .sessionExpired),
             ("E_AUTH_SESSION_REVOKED", .sessionRevoked),

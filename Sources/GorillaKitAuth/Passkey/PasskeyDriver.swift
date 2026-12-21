@@ -72,6 +72,10 @@ internal final class ProductionPasskeyDriver: PasskeyDriver {
                     name: userName,
                     userID: userID
                 )
+                // A platform passkey is always discoverable; require the
+                // person's face, finger or passcode too, which auth
+                // insists on for a passkey that makes an account.
+                request.userVerificationPreference = .required
                 let coordinator = PasskeyCoordinator(mode: .register, continuation: cont)
                 coordinator.run(request: request)
             }

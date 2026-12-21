@@ -87,6 +87,10 @@ public final class AuthScreenViewModel: ObservableObject {
         do {
             try await client.signInWithApple()
             try await emitSignedIn()
+        } catch AuthError.mfaRequired {
+            // The account has an authenticator: the same Apple
+            // credential goes again with the code (submitMFA).
+            state = .mfaPrompt(pending: PrimaryPending(factorKind: .apple, email: ""))
         } catch let err as AuthError {
             handle(err)
         } catch {
@@ -148,27 +152,46 @@ public final class AuthScreenViewModel: ObservableObject {
                 handle(AuthError.malformedRequest)
                 return
             }
-            do {
-                try await client.signInWithPassword(
+            await retryWithCode(pending) {
+                try await self.client.signInWithPassword(
                     email: pending.email,
                     password: password,
                     mfaCode: code
                 )
-                try await emitSignedIn()
-            } catch let err as AuthError {
-                if case .mfaInvalid = err {
-                    state = .mfaPrompt(pending: pending)
-                    self.error = err
-                } else {
-                    handle(err)
-                }
-            } catch {
-                handle(AuthError.network(code: -1))
             }
-        case .apple, .passkey, .magicLink:
-            // No MFA-resubmit path is wired for these factors yet —
-            // those flows return their session in a single round-trip.
+        case .apple:
+            await retryWithCode(pending) {
+                try await self.client.completeSignInWithApple(mfaCode: code)
+            }
+        case .magicLink:
+            guard let token = pending.magicLinkToken else {
+                handle(AuthError.malformedRequest)
+                return
+            }
+            await retryWithCode(pending) {
+                _ = try await self.client.redeemMagicLink(token: token, mfaCode: code)
+            }
+        case .passkey:
+            // No code retry is wired for passkeys yet.
             handle(AuthError.malformedRequest)
+        }
+    }
+
+    // retryWithCode runs a sign-in that carries the authenticator code.
+    // A wrong code keeps the prompt up with the error shown.
+    private func retryWithCode(_ pending: PrimaryPending, _ attempt: () async throws -> Void) async {
+        do {
+            try await attempt()
+            try await emitSignedIn()
+        } catch let err as AuthError {
+            if case .mfaInvalid = err {
+                state = .mfaPrompt(pending: pending)
+                self.error = err
+            } else {
+                handle(err)
+            }
+        } catch {
+            handle(AuthError.network(code: -1))
         }
     }
 
@@ -218,7 +241,7 @@ public final class AuthScreenViewModel: ObservableObject {
     }
 
     public func didReceiveMagicLinkToken(_ token: String) async {
-        guard case .magicLinkSent = state else { return }
+        guard case .magicLinkSent(let email) = state else { return }
         do {
             let resp = try await client.redeemMagicLink(token: token)
             // password_reset kind does not mint a session — fall through
@@ -229,6 +252,10 @@ public final class AuthScreenViewModel: ObservableObject {
                 return
             }
             try await emitSignedIn()
+        } catch AuthError.mfaRequired {
+            state = .mfaPrompt(pending: PrimaryPending(
+                factorKind: .magicLink, email: email, magicLinkToken: token
+            ))
         } catch let err as AuthError {
             handle(err)
         } catch {

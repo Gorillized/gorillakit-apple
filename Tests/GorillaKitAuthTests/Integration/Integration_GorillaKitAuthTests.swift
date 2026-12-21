@@ -31,6 +31,8 @@ final class Integration_GorillaKitAuthTests: XCTestCase {
     override func tearDown() async throws {
         harness?.shutdown()
         harness = nil
+        // Unset when setUp skipped the test before making it.
+        guard let keychainService else { return }
         let storage = KeychainStorage(service: keychainService, accessGroup: nil)
         try? storage.deleteAll()
     }

@@ -45,6 +45,86 @@ final class AuthScreenViewModelTests: XCTestCase {
         XCTAssertEqual(completed?.principalID, principalID)
     }
 
+    func testAppleSignInAsksForTheCodeThenSucceeds() async throws {
+        let baseURL = URL(string: "https://auth.test")!
+        let principalID = UUID()
+        let okResp = PostSessionAppleResponse(
+            accessToken: "a", expiresIn: 900,
+            principalId: principalID, refreshToken: "r"
+        )
+        URLProtocolStub.reset { request in
+            let body = request.httpBody.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            if let code = body?["mfa_code"] as? String, !code.isEmpty {
+                return .init(statusCode: 200, data: encodeJSON(okResp))
+            }
+            return .init(statusCode: 401, data: problemJSON(code: "E_AUTH_MFA_REQUIRED"),
+                         headers: ["Content-Type": "application/problem+json"])
+        }
+        var completed: Session?
+        let client = makeClient(baseURL: baseURL, driver: FakeAppleDriver())
+        let vm = AuthScreenViewModel(
+            client: client, mode: .signIn,
+            enabledFactors: [.apple],
+            onComplete: { completed = $0 }, onCancel: nil
+        )
+
+        await vm.selectAppleFactor()
+        guard case .mfaPrompt(let pending) = vm.state, pending.factorKind == .apple else {
+            return XCTFail("expected an Apple .mfaPrompt, got \(vm.state)")
+        }
+        await vm.submitMFA(code: "123456")
+        if case .signedIn(let s) = vm.state {
+            XCTAssertEqual(s.principalID, principalID)
+        } else {
+            XCTFail("expected .signedIn, got \(vm.state)")
+        }
+        XCTAssertEqual(completed?.principalID, principalID)
+    }
+
+    func testMagicLinkAsksForTheCodeThenSucceeds() async throws {
+        let baseURL = URL(string: "https://auth.test")!
+        let principalID = UUID()
+        let okResp = PostMagicLinkRedeemResponse(
+            accessToken: "a", expiresIn: 900, kind: "signin",
+            principalId: principalID, refreshToken: "r"
+        )
+        URLProtocolStub.reset { request in
+            if request.url?.path == "/v1/sessions/magic_link/request" {
+                return .init(statusCode: 202, data: Data())
+            }
+            let body = request.httpBody.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            if let code = body?["mfa_code"] as? String, !code.isEmpty,
+               body?["token"] as? String == "link-token" {
+                return .init(statusCode: 200, data: encodeJSON(okResp))
+            }
+            return .init(statusCode: 401, data: problemJSON(code: "E_AUTH_MFA_REQUIRED"),
+                         headers: ["Content-Type": "application/problem+json"])
+        }
+        let client = makeClient(baseURL: baseURL, driver: FakeAppleDriver())
+        let vm = AuthScreenViewModel(
+            client: client, mode: .signIn,
+            enabledFactors: [.magicLink],
+            onComplete: { _ in }, onCancel: nil
+        )
+
+        await vm.submitMagicLink(email: "x@y.com")
+        await vm.didReceiveMagicLinkToken("link-token")
+        guard case .mfaPrompt(let pending) = vm.state, pending.factorKind == .magicLink else {
+            return XCTFail("expected a magic-link .mfaPrompt, got \(vm.state)")
+        }
+        XCTAssertEqual(pending.magicLinkToken, "link-token")
+        await vm.submitMFA(code: "123456")
+        if case .signedIn(let s) = vm.state {
+            XCTAssertEqual(s.principalID, principalID)
+        } else {
+            XCTFail("expected .signedIn, got \(vm.state)")
+        }
+    }
+
     // MARK: - Password + MFA
 
     func testPasswordSignInWrongPasswordTransitionsToError() async throws {

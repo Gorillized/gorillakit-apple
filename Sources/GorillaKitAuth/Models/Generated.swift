@@ -4,10 +4,23 @@
 
 import Foundation
 
+public struct AddEmailRequest: Codable, Sendable {
+    public let email: String
+
+    private enum CodingKeys: String, CodingKey {
+        case email
+    }
+
+    public init(email: String) {
+        self.email = email
+    }
+}
+
 public struct AgentGrantInput: Codable, Sendable {
     public let agentId: String
     public let agentVersion: String
     public let name: String?
+    public let projectId: String?
     public let toolAllowlist: [String]
     public let ttlSeconds: Int?
 
@@ -15,6 +28,7 @@ public struct AgentGrantInput: Codable, Sendable {
         case agentId = "agent_id"
         case agentVersion = "agent_version"
         case name
+        case projectId = "project_id"
         case toolAllowlist = "tool_allowlist"
         case ttlSeconds = "ttl_seconds"
     }
@@ -23,12 +37,14 @@ public struct AgentGrantInput: Codable, Sendable {
         agentId: String,
         agentVersion: String,
         name: String? = nil,
+        projectId: String? = nil,
         toolAllowlist: [String],
         ttlSeconds: Int? = nil
     ) {
         self.agentId = agentId
         self.agentVersion = agentVersion
         self.name = name
+        self.projectId = projectId
         self.toolAllowlist = toolAllowlist
         self.ttlSeconds = ttlSeconds
     }
@@ -140,21 +156,25 @@ public struct AgentListSessionsInput: Codable, Sendable {
     public let agentId: String?
     public let includeRevoked: Bool?
     public let owningPrincipal: String?
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case agentId = "agent_id"
         case includeRevoked = "include_revoked"
         case owningPrincipal = "owning_principal"
+        case projectId = "project_id"
     }
 
     public init(
         agentId: String? = nil,
         includeRevoked: Bool? = nil,
-        owningPrincipal: String? = nil
+        owningPrincipal: String? = nil,
+        projectId: String? = nil
     ) {
         self.agentId = agentId
         self.includeRevoked = includeRevoked
         self.owningPrincipal = owningPrincipal
+        self.projectId = projectId
     }
 }
 
@@ -214,18 +234,22 @@ public struct AgentListSessionsResponseGrantsItem: Codable, Sendable {
 
 public struct AgentRevokeInput: Codable, Sendable {
     public let grantId: String
+    public let projectId: String?
     public let reason: String?
 
     private enum CodingKeys: String, CodingKey {
         case grantId = "grant_id"
+        case projectId = "project_id"
         case reason
     }
 
     public init(
         grantId: String,
+        projectId: String? = nil,
         reason: String? = nil
     ) {
         self.grantId = grantId
+        self.projectId = projectId
         self.reason = reason
     }
 }
@@ -282,6 +306,7 @@ public struct AuditQueryInput: Codable, Sendable {
     public let action: String?
     public let limit: Int?
     public let principalId: String?
+    public let projectId: String?
     public let since: Date?
     public let until: Date?
 
@@ -289,6 +314,7 @@ public struct AuditQueryInput: Codable, Sendable {
         case action
         case limit
         case principalId = "principal_id"
+        case projectId = "project_id"
         case since
         case until
     }
@@ -297,12 +323,14 @@ public struct AuditQueryInput: Codable, Sendable {
         action: String? = nil,
         limit: Int? = nil,
         principalId: String? = nil,
+        projectId: String? = nil,
         since: Date? = nil,
         until: Date? = nil
     ) {
         self.action = action
         self.limit = limit
         self.principalId = principalId
+        self.projectId = projectId
         self.since = since
         self.until = until
     }
@@ -431,6 +459,15 @@ public struct ChangePasswordRequest: Codable, Sendable {
 }
 
 public struct ClearPasswordInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
 }
 
 public struct ClearPasswordResponse: Codable, Sendable {
@@ -442,6 +479,36 @@ public struct ClearPasswordResponse: Codable, Sendable {
 
     public init(removed: Bool) {
         self.removed = removed
+    }
+}
+
+public struct ConfirmEmailRequest: Codable, Sendable {
+    public let code: String
+
+    private enum CodingKeys: String, CodingKey {
+        case code
+    }
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
+public struct ConfirmEmailResponse: Codable, Sendable {
+    public let email: String
+    public let verified: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case email
+        case verified
+    }
+
+    public init(
+        email: String,
+        verified: Bool
+    ) {
+        self.email = email
+        self.verified = verified
     }
 }
 
@@ -529,7 +596,120 @@ public struct CreatePrincipalResponsePrincipal: Codable, Sendable {
     }
 }
 
+public struct DeleteOwnPrincipalResponse: Codable, Sendable {
+    public let deletedAt: Date
+    public let removed: Bool
+    public let restorableUntil: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case deletedAt = "deleted_at"
+        case removed
+        case restorableUntil = "restorable_until"
+    }
+
+    public init(
+        deletedAt: Date,
+        removed: Bool,
+        restorableUntil: Date? = nil
+    ) {
+        self.deletedAt = deletedAt
+        self.removed = removed
+        self.restorableUntil = restorableUntil
+    }
+}
+
+public struct EffectiveSettings: Codable, Sendable {
+    public let accessTokenTtlSeconds: Int
+    public let appleAudiences: [String]
+    public let appleKey: String
+    public let deletionGraceSeconds: Int
+    public let emailFromAddress: String
+    public let emailFromName: String
+    public let enabledFactors: [String]
+    public let googleClientIds: [String]
+    public let issuer: String
+    public let jwksUrl: String
+    public let magicLinkBaseUrl: String
+    public let passkeyOrigins: [String]
+    public let passkeyRpId: String
+    public let passkeyRpName: String
+    public let passwordMinLength: Int
+    public let refreshTokenTtlSeconds: Int
+    public let totpIssuer: String
+    public let uiBaseUrl: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case appleAudiences = "apple_audiences"
+        case appleKey = "apple_key"
+        case deletionGraceSeconds = "deletion_grace_seconds"
+        case emailFromAddress = "email_from_address"
+        case emailFromName = "email_from_name"
+        case enabledFactors = "enabled_factors"
+        case googleClientIds = "google_client_ids"
+        case issuer
+        case jwksUrl = "jwks_url"
+        case magicLinkBaseUrl = "magic_link_base_url"
+        case passkeyOrigins = "passkey_origins"
+        case passkeyRpId = "passkey_rp_id"
+        case passkeyRpName = "passkey_rp_name"
+        case passwordMinLength = "password_min_length"
+        case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case totpIssuer = "totp_issuer"
+        case uiBaseUrl = "ui_base_url"
+    }
+
+    public init(
+        accessTokenTtlSeconds: Int,
+        appleAudiences: [String],
+        appleKey: String,
+        deletionGraceSeconds: Int,
+        emailFromAddress: String,
+        emailFromName: String,
+        enabledFactors: [String],
+        googleClientIds: [String],
+        issuer: String,
+        jwksUrl: String,
+        magicLinkBaseUrl: String,
+        passkeyOrigins: [String],
+        passkeyRpId: String,
+        passkeyRpName: String,
+        passwordMinLength: Int,
+        refreshTokenTtlSeconds: Int,
+        totpIssuer: String,
+        uiBaseUrl: String
+    ) {
+        self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.appleAudiences = appleAudiences
+        self.appleKey = appleKey
+        self.deletionGraceSeconds = deletionGraceSeconds
+        self.emailFromAddress = emailFromAddress
+        self.emailFromName = emailFromName
+        self.enabledFactors = enabledFactors
+        self.googleClientIds = googleClientIds
+        self.issuer = issuer
+        self.jwksUrl = jwksUrl
+        self.magicLinkBaseUrl = magicLinkBaseUrl
+        self.passkeyOrigins = passkeyOrigins
+        self.passkeyRpId = passkeyRpId
+        self.passkeyRpName = passkeyRpName
+        self.passwordMinLength = passwordMinLength
+        self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.totpIssuer = totpIssuer
+        self.uiBaseUrl = uiBaseUrl
+    }
+}
+
 public struct EnrolPasskeyInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
 }
 
 public struct EnrolPasskeyResponse: Codable, Sendable {
@@ -610,13 +790,19 @@ public struct EnrolRecoveryEmailResponse: Codable, Sendable {
 
 public struct EnrolTOTPInput: Codable, Sendable {
     public let accountName: String?
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case accountName = "account_name"
+        case projectId = "project_id"
     }
 
-    public init(accountName: String? = nil) {
+    public init(
+        accountName: String? = nil,
+        projectId: String? = nil
+    ) {
         self.accountName = accountName
+        self.projectId = projectId
     }
 }
 
@@ -684,6 +870,68 @@ public struct EnrolTOTPResponse: Codable, Sendable {
     }
 }
 
+public struct EnsureInput: Codable, Sendable {
+    public let keys: [EnsureInputKeysItem]
+    public let name: String
+    public let projectId: String
+    public let slug: String
+
+    private enum CodingKeys: String, CodingKey {
+        case keys
+        case name
+        case projectId = "project_id"
+        case slug
+    }
+
+    public init(
+        keys: [EnsureInputKeysItem],
+        name: String,
+        projectId: String,
+        slug: String
+    ) {
+        self.keys = keys
+        self.name = name
+        self.projectId = projectId
+        self.slug = slug
+    }
+}
+
+public struct EnsureInputKeysItem: Codable, Sendable {
+    public let hash: String
+    public let kind: String
+
+    private enum CodingKeys: String, CodingKey {
+        case hash
+        case kind
+    }
+
+    public init(
+        hash: String,
+        kind: String
+    ) {
+        self.hash = hash
+        self.kind = kind
+    }
+}
+
+public struct EnsureOutput: Codable, Sendable {
+    public let client: [String: AnyCodable]?
+    public let secretsRequired: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case client
+        case secretsRequired = "secrets_required"
+    }
+
+    public init(
+        client: [String: AnyCodable]? = nil,
+        secretsRequired: [String]? = nil
+    ) {
+        self.client = client
+        self.secretsRequired = secretsRequired
+    }
+}
+
 public struct FactorRegistrationFinishResponse: Codable, Sendable {
     public let factorId: UUID
 
@@ -734,18 +982,22 @@ public struct FinishEnrolTOTPResponse: Codable, Sendable {
 
 public struct FlowListLockoutsInput: Codable, Sendable {
     public let policy: String?
+    public let projectId: String?
     public let since: Date?
 
     private enum CodingKeys: String, CodingKey {
         case policy
+        case projectId = "project_id"
         case since
     }
 
     public init(
         policy: String? = nil,
+        projectId: String? = nil,
         since: Date? = nil
     ) {
         self.policy = policy
+        self.projectId = projectId
         self.since = since
     }
 }
@@ -834,6 +1086,7 @@ public struct ImportPasswordInput: Codable, Sendable {
     public let memory: Int?
     public let parallelism: Int?
     public let principalId: String
+    public let projectId: String?
     public let saltBase64: String?
 
     private enum CodingKeys: String, CodingKey {
@@ -844,6 +1097,7 @@ public struct ImportPasswordInput: Codable, Sendable {
         case memory
         case parallelism
         case principalId = "principal_id"
+        case projectId = "project_id"
         case saltBase64 = "salt_base64"
     }
 
@@ -855,6 +1109,7 @@ public struct ImportPasswordInput: Codable, Sendable {
         memory: Int? = nil,
         parallelism: Int? = nil,
         principalId: String,
+        projectId: String? = nil,
         saltBase64: String? = nil
     ) {
         self.algorithm = algorithm
@@ -864,6 +1119,7 @@ public struct ImportPasswordInput: Codable, Sendable {
         self.memory = memory
         self.parallelism = parallelism
         self.principalId = principalId
+        self.projectId = projectId
         self.saltBase64 = saltBase64
     }
 }
@@ -883,6 +1139,7 @@ public struct ImportPasswordResponse: Codable, Sendable {
 public struct IssueSessionInput: Codable, Sendable {
     public let accessTokenTtl: String?
     public let principalId: String
+    public let projectId: String?
     public let refreshTokenTtl: String?
     public let scopes: [String]?
     public let userAgent: String?
@@ -890,6 +1147,7 @@ public struct IssueSessionInput: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case accessTokenTtl = "access_token_ttl"
         case principalId = "principal_id"
+        case projectId = "project_id"
         case refreshTokenTtl = "refresh_token_ttl"
         case scopes
         case userAgent = "user_agent"
@@ -898,12 +1156,14 @@ public struct IssueSessionInput: Codable, Sendable {
     public init(
         accessTokenTtl: String? = nil,
         principalId: String,
+        projectId: String? = nil,
         refreshTokenTtl: String? = nil,
         scopes: [String]? = nil,
         userAgent: String? = nil
     ) {
         self.accessTokenTtl = accessTokenTtl
         self.principalId = principalId
+        self.projectId = projectId
         self.refreshTokenTtl = refreshTokenTtl
         self.scopes = scopes
         self.userAgent = userAgent
@@ -1002,15 +1262,75 @@ public struct LifecycleResponseSoftDelete: Codable, Sendable {
     }
 }
 
+public struct LinkAppleRequest: Codable, Sendable {
+    public let identityToken: String
+    public let nonce: String
+
+    private enum CodingKeys: String, CodingKey {
+        case identityToken = "identity_token"
+        case nonce
+    }
+
+    public init(
+        identityToken: String,
+        nonce: String
+    ) {
+        self.identityToken = identityToken
+        self.nonce = nonce
+    }
+}
+
+public struct LinkedFactorResponse: Codable, Sendable {
+    public let factorId: UUID
+    public let kind: String
+
+    private enum CodingKeys: String, CodingKey {
+        case factorId = "factor_id"
+        case kind
+    }
+
+    public init(
+        factorId: UUID,
+        kind: String
+    ) {
+        self.factorId = factorId
+        self.kind = kind
+    }
+}
+
+public struct LinkGoogleRequest: Codable, Sendable {
+    public let idToken: String
+    public let nonce: String
+
+    private enum CodingKeys: String, CodingKey {
+        case idToken = "id_token"
+        case nonce
+    }
+
+    public init(
+        idToken: String,
+        nonce: String
+    ) {
+        self.idToken = idToken
+        self.nonce = nonce
+    }
+}
+
 public struct ListPasskeysInput: Codable, Sendable {
     public let principalId: String?
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case principalId = "principal_id"
+        case projectId = "project_id"
     }
 
-    public init(principalId: String? = nil) {
+    public init(
+        principalId: String? = nil,
+        projectId: String? = nil
+    ) {
         self.principalId = principalId
+        self.projectId = projectId
     }
 }
 
@@ -1056,6 +1376,48 @@ public struct ListPasskeysResponsePasskeysItem: Codable, Sendable {
     }
 }
 
+public struct PasskeySignUpBeginRequest: Codable, Sendable {
+    public let name: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+
+    public init(name: String? = nil) {
+        self.name = name
+    }
+}
+
+public struct PasskeySignUpResponse: Codable, Sendable {
+    public let accessToken: String
+    public let expiresIn: Int
+    public let factorId: UUID
+    public let principalId: UUID
+    public let refreshToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case expiresIn = "expires_in"
+        case factorId = "factor_id"
+        case principalId = "principal_id"
+        case refreshToken = "refresh_token"
+    }
+
+    public init(
+        accessToken: String,
+        expiresIn: Int,
+        factorId: UUID,
+        principalId: UUID,
+        refreshToken: String
+    ) {
+        self.accessToken = accessToken
+        self.expiresIn = expiresIn
+        self.factorId = factorId
+        self.principalId = principalId
+        self.refreshToken = refreshToken
+    }
+}
+
 public struct PasskeyView: Codable, Sendable {
     public let aaguid: String?
     public let createdAt: Date
@@ -1087,13 +1449,23 @@ public struct PasskeyView: Codable, Sendable {
 }
 
 public struct PostMagicLinkRedeemRequest: Codable, Sendable {
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
     public let token: String
 
     private enum CodingKeys: String, CodingKey {
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
         case token
     }
 
-    public init(token: String) {
+    public init(
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
+        token: String
+    ) {
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
         self.token = token
     }
 }
@@ -1159,24 +1531,156 @@ public struct PostMagicLinkRequest: Codable, Sendable {
 }
 
 public struct PostSessionAppleRequest: Codable, Sendable {
+    public let authorizationCode: String?
     public let identityToken: String
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
     public let nonce: String
+    public let restore: Bool?
 
     private enum CodingKeys: String, CodingKey {
+        case authorizationCode = "authorization_code"
         case identityToken = "identity_token"
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
         case nonce
+        case restore
     }
 
     public init(
+        authorizationCode: String? = nil,
         identityToken: String,
-        nonce: String
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
+        nonce: String,
+        restore: Bool? = nil
     ) {
+        self.authorizationCode = authorizationCode
         self.identityToken = identityToken
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
         self.nonce = nonce
+        self.restore = restore
     }
 }
 
 public struct PostSessionAppleResponse: Codable, Sendable {
+    public let accessToken: String
+    public let expiresIn: Int
+    public let principalId: UUID
+    public let refreshToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case expiresIn = "expires_in"
+        case principalId = "principal_id"
+        case refreshToken = "refresh_token"
+    }
+
+    public init(
+        accessToken: String,
+        expiresIn: Int,
+        principalId: UUID,
+        refreshToken: String
+    ) {
+        self.accessToken = accessToken
+        self.expiresIn = expiresIn
+        self.principalId = principalId
+        self.refreshToken = refreshToken
+    }
+}
+
+public struct PostSessionEmailCodeRequest: Codable, Sendable {
+    public let code: String
+    public let email: String
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case code
+        case email
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
+    }
+
+    public init(
+        code: String,
+        email: String,
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil
+    ) {
+        self.code = code
+        self.email = email
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
+    }
+}
+
+public struct PostSessionEmailCodeResponse: Codable, Sendable {
+    public let accessToken: String
+    public let created: Bool?
+    public let expiresIn: Int
+    public let principalId: UUID
+    public let redirectTo: String?
+    public let refreshToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case created
+        case expiresIn = "expires_in"
+        case principalId = "principal_id"
+        case redirectTo = "redirect_to"
+        case refreshToken = "refresh_token"
+    }
+
+    public init(
+        accessToken: String,
+        created: Bool? = nil,
+        expiresIn: Int,
+        principalId: UUID,
+        redirectTo: String? = nil,
+        refreshToken: String
+    ) {
+        self.accessToken = accessToken
+        self.created = created
+        self.expiresIn = expiresIn
+        self.principalId = principalId
+        self.redirectTo = redirectTo
+        self.refreshToken = refreshToken
+    }
+}
+
+public struct PostSessionGoogleRequest: Codable, Sendable {
+    public let idToken: String
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
+    public let nonce: String
+    public let restore: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case idToken = "id_token"
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
+        case nonce
+        case restore
+    }
+
+    public init(
+        idToken: String,
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
+        nonce: String,
+        restore: Bool? = nil
+    ) {
+        self.idToken = idToken
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
+        self.nonce = nonce
+        self.restore = restore
+    }
+}
+
+public struct PostSessionGoogleResponse: Codable, Sendable {
     public let accessToken: String
     public let expiresIn: Int
     public let principalId: UUID
@@ -1207,24 +1711,28 @@ public struct PostSessionPasswordRequest: Codable, Sendable {
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
     public let password: String
+    public let restore: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case email
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
         case password
+        case restore
     }
 
     public init(
         email: String,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
-        password: String
+        password: String,
+        restore: Bool? = nil
     ) {
         self.email = email
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
         self.password = password
+        self.restore = restore
     }
 }
 
@@ -1362,13 +1870,19 @@ public struct PostSessionWebAuthnResponse: Codable, Sendable {
 
 public struct PrincipalIDInput: Codable, Sendable {
     public let principalId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case principalId = "principal_id"
+        case projectId = "project_id"
     }
 
-    public init(principalId: String) {
+    public init(
+        principalId: String,
+        projectId: String? = nil
+    ) {
         self.principalId = principalId
+        self.projectId = projectId
     }
 }
 
@@ -1476,15 +1990,611 @@ public struct PrincipalWhoResponseSession: Codable, Sendable {
     }
 }
 
+public struct ProjectAppleKeyClearInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectAppleKeyOutput: Codable, Sendable {
+    public let keyId: String?
+    public let projectId: String
+    public let set: Bool
+    public let setAt: Date?
+    public let teamId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case keyId = "key_id"
+        case projectId = "project_id"
+        case set
+        case setAt = "set_at"
+        case teamId = "team_id"
+    }
+
+    public init(
+        keyId: String? = nil,
+        projectId: String,
+        set: Bool,
+        setAt: Date? = nil,
+        teamId: String? = nil
+    ) {
+        self.keyId = keyId
+        self.projectId = projectId
+        self.set = set
+        self.setAt = setAt
+        self.teamId = teamId
+    }
+}
+
+public struct ProjectAppleKeySetInput: Codable, Sendable {
+    public let keyId: String
+    public let privateKey: String
+    public let projectId: String?
+    public let teamId: String
+
+    private enum CodingKeys: String, CodingKey {
+        case keyId = "key_id"
+        case privateKey = "private_key"
+        case projectId = "project_id"
+        case teamId = "team_id"
+    }
+
+    public init(
+        keyId: String,
+        privateKey: String,
+        projectId: String? = nil,
+        teamId: String
+    ) {
+        self.keyId = keyId
+        self.privateKey = privateKey
+        self.projectId = projectId
+        self.teamId = teamId
+    }
+}
+
+public struct ProjectSettingsGetInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectSettingsOutput: Codable, Sendable {
+    public let changed: [String]?
+    public let effective: ProjectSettingsOutputEffective
+    public let projectId: String
+    public let settings: ProjectSettingsOutputSettings
+
+    private enum CodingKeys: String, CodingKey {
+        case changed
+        case effective
+        case projectId = "project_id"
+        case settings
+    }
+
+    public init(
+        changed: [String]? = nil,
+        effective: ProjectSettingsOutputEffective,
+        projectId: String,
+        settings: ProjectSettingsOutputSettings
+    ) {
+        self.changed = changed
+        self.effective = effective
+        self.projectId = projectId
+        self.settings = settings
+    }
+}
+
+public struct ProjectSettingsOutputEffective: Codable, Sendable {
+    public let accessTokenTtlSeconds: Int
+    public let appleAudiences: [String]
+    public let appleKey: String
+    public let deletionGraceSeconds: Int
+    public let emailFromAddress: String
+    public let emailFromName: String
+    public let enabledFactors: [String]
+    public let googleClientIds: [String]
+    public let issuer: String
+    public let jwksUrl: String
+    public let magicLinkBaseUrl: String
+    public let passkeyOrigins: [String]
+    public let passkeyRpId: String
+    public let passkeyRpName: String
+    public let passwordMinLength: Int
+    public let refreshTokenTtlSeconds: Int
+    public let totpIssuer: String
+    public let uiBaseUrl: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case appleAudiences = "apple_audiences"
+        case appleKey = "apple_key"
+        case deletionGraceSeconds = "deletion_grace_seconds"
+        case emailFromAddress = "email_from_address"
+        case emailFromName = "email_from_name"
+        case enabledFactors = "enabled_factors"
+        case googleClientIds = "google_client_ids"
+        case issuer
+        case jwksUrl = "jwks_url"
+        case magicLinkBaseUrl = "magic_link_base_url"
+        case passkeyOrigins = "passkey_origins"
+        case passkeyRpId = "passkey_rp_id"
+        case passkeyRpName = "passkey_rp_name"
+        case passwordMinLength = "password_min_length"
+        case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case totpIssuer = "totp_issuer"
+        case uiBaseUrl = "ui_base_url"
+    }
+
+    public init(
+        accessTokenTtlSeconds: Int,
+        appleAudiences: [String],
+        appleKey: String,
+        deletionGraceSeconds: Int,
+        emailFromAddress: String,
+        emailFromName: String,
+        enabledFactors: [String],
+        googleClientIds: [String],
+        issuer: String,
+        jwksUrl: String,
+        magicLinkBaseUrl: String,
+        passkeyOrigins: [String],
+        passkeyRpId: String,
+        passkeyRpName: String,
+        passwordMinLength: Int,
+        refreshTokenTtlSeconds: Int,
+        totpIssuer: String,
+        uiBaseUrl: String
+    ) {
+        self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.appleAudiences = appleAudiences
+        self.appleKey = appleKey
+        self.deletionGraceSeconds = deletionGraceSeconds
+        self.emailFromAddress = emailFromAddress
+        self.emailFromName = emailFromName
+        self.enabledFactors = enabledFactors
+        self.googleClientIds = googleClientIds
+        self.issuer = issuer
+        self.jwksUrl = jwksUrl
+        self.magicLinkBaseUrl = magicLinkBaseUrl
+        self.passkeyOrigins = passkeyOrigins
+        self.passkeyRpId = passkeyRpId
+        self.passkeyRpName = passkeyRpName
+        self.passwordMinLength = passwordMinLength
+        self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.totpIssuer = totpIssuer
+        self.uiBaseUrl = uiBaseUrl
+    }
+}
+
+public struct ProjectSettingsOutputSettings: Codable, Sendable {
+    public let accessTokenTtlSeconds: Int?
+    public let appleAudiences: [String]?
+    public let deletionGraceSeconds: Int?
+    public let emailFromAddress: String?
+    public let emailFromName: String?
+    public let enabledFactors: [String]?
+    public let googleClientIds: [String]?
+    public let magicLinkBaseUrl: String?
+    public let passkeyOrigins: [String]?
+    public let passkeyRpId: String?
+    public let passkeyRpName: String?
+    public let passwordMinLength: Int?
+    public let refreshTokenTtlSeconds: Int?
+    public let totpIssuer: String?
+    public let uiBaseUrl: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case appleAudiences = "apple_audiences"
+        case deletionGraceSeconds = "deletion_grace_seconds"
+        case emailFromAddress = "email_from_address"
+        case emailFromName = "email_from_name"
+        case enabledFactors = "enabled_factors"
+        case googleClientIds = "google_client_ids"
+        case magicLinkBaseUrl = "magic_link_base_url"
+        case passkeyOrigins = "passkey_origins"
+        case passkeyRpId = "passkey_rp_id"
+        case passkeyRpName = "passkey_rp_name"
+        case passwordMinLength = "password_min_length"
+        case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case totpIssuer = "totp_issuer"
+        case uiBaseUrl = "ui_base_url"
+    }
+
+    public init(
+        accessTokenTtlSeconds: Int? = nil,
+        appleAudiences: [String]? = nil,
+        deletionGraceSeconds: Int? = nil,
+        emailFromAddress: String? = nil,
+        emailFromName: String? = nil,
+        enabledFactors: [String]? = nil,
+        googleClientIds: [String]? = nil,
+        magicLinkBaseUrl: String? = nil,
+        passkeyOrigins: [String]? = nil,
+        passkeyRpId: String? = nil,
+        passkeyRpName: String? = nil,
+        passwordMinLength: Int? = nil,
+        refreshTokenTtlSeconds: Int? = nil,
+        totpIssuer: String? = nil,
+        uiBaseUrl: String? = nil
+    ) {
+        self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.appleAudiences = appleAudiences
+        self.deletionGraceSeconds = deletionGraceSeconds
+        self.emailFromAddress = emailFromAddress
+        self.emailFromName = emailFromName
+        self.enabledFactors = enabledFactors
+        self.googleClientIds = googleClientIds
+        self.magicLinkBaseUrl = magicLinkBaseUrl
+        self.passkeyOrigins = passkeyOrigins
+        self.passkeyRpId = passkeyRpId
+        self.passkeyRpName = passkeyRpName
+        self.passwordMinLength = passwordMinLength
+        self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.totpIssuer = totpIssuer
+        self.uiBaseUrl = uiBaseUrl
+    }
+}
+
+public struct ProjectSettingsSetInput: Codable, Sendable {
+    public let accessTokenTtlSeconds: Int?
+    public let appleAudiences: [String]?
+    public let deletionGraceSeconds: Int?
+    public let emailFromAddress: String?
+    public let emailFromName: String?
+    public let enabledFactors: [String]?
+    public let googleClientIds: [String]?
+    public let magicLinkBaseUrl: String?
+    public let passkeyOrigins: [String]?
+    public let passkeyRpId: String?
+    public let passkeyRpName: String?
+    public let passwordMinLength: Int?
+    public let projectId: String?
+    public let refreshTokenTtlSeconds: Int?
+    public let totpIssuer: String?
+    public let uiBaseUrl: String?
+    public let unset: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case appleAudiences = "apple_audiences"
+        case deletionGraceSeconds = "deletion_grace_seconds"
+        case emailFromAddress = "email_from_address"
+        case emailFromName = "email_from_name"
+        case enabledFactors = "enabled_factors"
+        case googleClientIds = "google_client_ids"
+        case magicLinkBaseUrl = "magic_link_base_url"
+        case passkeyOrigins = "passkey_origins"
+        case passkeyRpId = "passkey_rp_id"
+        case passkeyRpName = "passkey_rp_name"
+        case passwordMinLength = "password_min_length"
+        case projectId = "project_id"
+        case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case totpIssuer = "totp_issuer"
+        case uiBaseUrl = "ui_base_url"
+        case unset
+    }
+
+    public init(
+        accessTokenTtlSeconds: Int? = nil,
+        appleAudiences: [String]? = nil,
+        deletionGraceSeconds: Int? = nil,
+        emailFromAddress: String? = nil,
+        emailFromName: String? = nil,
+        enabledFactors: [String]? = nil,
+        googleClientIds: [String]? = nil,
+        magicLinkBaseUrl: String? = nil,
+        passkeyOrigins: [String]? = nil,
+        passkeyRpId: String? = nil,
+        passkeyRpName: String? = nil,
+        passwordMinLength: Int? = nil,
+        projectId: String? = nil,
+        refreshTokenTtlSeconds: Int? = nil,
+        totpIssuer: String? = nil,
+        uiBaseUrl: String? = nil,
+        unset: [String]? = nil
+    ) {
+        self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.appleAudiences = appleAudiences
+        self.deletionGraceSeconds = deletionGraceSeconds
+        self.emailFromAddress = emailFromAddress
+        self.emailFromName = emailFromName
+        self.enabledFactors = enabledFactors
+        self.googleClientIds = googleClientIds
+        self.magicLinkBaseUrl = magicLinkBaseUrl
+        self.passkeyOrigins = passkeyOrigins
+        self.passkeyRpId = passkeyRpId
+        self.passkeyRpName = passkeyRpName
+        self.passwordMinLength = passwordMinLength
+        self.projectId = projectId
+        self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.totpIssuer = totpIssuer
+        self.uiBaseUrl = uiBaseUrl
+        self.unset = unset
+    }
+}
+
+public struct ProjectWebhookClearInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectWebhookDeliveriesInput: Codable, Sendable {
+    public let limit: Int?
+    public let projectId: String?
+    public let status: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case limit
+        case projectId = "project_id"
+        case status
+    }
+
+    public init(
+        limit: Int? = nil,
+        projectId: String? = nil,
+        status: String? = nil
+    ) {
+        self.limit = limit
+        self.projectId = projectId
+        self.status = status
+    }
+}
+
+public struct ProjectWebhookDeliveriesOutput: Codable, Sendable {
+    public let deliveries: [ProjectWebhookDeliveriesOutputDeliveriesItem]
+    public let projectId: String
+
+    private enum CodingKeys: String, CodingKey {
+        case deliveries
+        case projectId = "project_id"
+    }
+
+    public init(
+        deliveries: [ProjectWebhookDeliveriesOutputDeliveriesItem],
+        projectId: String
+    ) {
+        self.deliveries = deliveries
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectWebhookDeliveriesOutputDeliveriesItem: Codable, Sendable {
+    public let attempts: Int
+    public let createdAt: Date
+    public let deliveredAt: Date?
+    public let eventId: String
+    public let lastAttemptAt: Date?
+    public let lastError: String?
+    public let lastStatus: Int?
+    public let nextAttemptAt: Date?
+    public let principalId: String?
+    public let retryUntil: Date?
+    public let status: String
+    public let type: String
+
+    private enum CodingKeys: String, CodingKey {
+        case attempts
+        case createdAt = "created_at"
+        case deliveredAt = "delivered_at"
+        case eventId = "event_id"
+        case lastAttemptAt = "last_attempt_at"
+        case lastError = "last_error"
+        case lastStatus = "last_status"
+        case nextAttemptAt = "next_attempt_at"
+        case principalId = "principal_id"
+        case retryUntil = "retry_until"
+        case status
+        case type
+    }
+
+    public init(
+        attempts: Int,
+        createdAt: Date,
+        deliveredAt: Date? = nil,
+        eventId: String,
+        lastAttemptAt: Date? = nil,
+        lastError: String? = nil,
+        lastStatus: Int? = nil,
+        nextAttemptAt: Date? = nil,
+        principalId: String? = nil,
+        retryUntil: Date? = nil,
+        status: String,
+        type: String
+    ) {
+        self.attempts = attempts
+        self.createdAt = createdAt
+        self.deliveredAt = deliveredAt
+        self.eventId = eventId
+        self.lastAttemptAt = lastAttemptAt
+        self.lastError = lastError
+        self.lastStatus = lastStatus
+        self.nextAttemptAt = nextAttemptAt
+        self.principalId = principalId
+        self.retryUntil = retryUntil
+        self.status = status
+        self.type = type
+    }
+}
+
+public struct ProjectWebhookEventOutput: Codable, Sendable {
+    public let alreadyWaiting: Bool?
+    public let eventId: String
+    public let projectId: String
+    public let status: String
+    public let type: String
+
+    private enum CodingKeys: String, CodingKey {
+        case alreadyWaiting = "already_waiting"
+        case eventId = "event_id"
+        case projectId = "project_id"
+        case status
+        case type
+    }
+
+    public init(
+        alreadyWaiting: Bool? = nil,
+        eventId: String,
+        projectId: String,
+        status: String,
+        type: String
+    ) {
+        self.alreadyWaiting = alreadyWaiting
+        self.eventId = eventId
+        self.projectId = projectId
+        self.status = status
+        self.type = type
+    }
+}
+
+public struct ProjectWebhookGetInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectWebhookOutput: Codable, Sendable {
+    public let events: [String]?
+    public let previousSecretValidUntil: Date?
+    public let projectId: String
+    public let secret: String?
+    public let secretSetAt: Date?
+    public let set: Bool
+    public let url: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case events
+        case previousSecretValidUntil = "previous_secret_valid_until"
+        case projectId = "project_id"
+        case secret
+        case secretSetAt = "secret_set_at"
+        case set
+        case url
+    }
+
+    public init(
+        events: [String]? = nil,
+        previousSecretValidUntil: Date? = nil,
+        projectId: String,
+        secret: String? = nil,
+        secretSetAt: Date? = nil,
+        set: Bool,
+        url: String? = nil
+    ) {
+        self.events = events
+        self.previousSecretValidUntil = previousSecretValidUntil
+        self.projectId = projectId
+        self.secret = secret
+        self.secretSetAt = secretSetAt
+        self.set = set
+        self.url = url
+    }
+}
+
+public struct ProjectWebhookRedeliverInput: Codable, Sendable {
+    public let eventId: String
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case eventId = "event_id"
+        case projectId = "project_id"
+    }
+
+    public init(
+        eventId: String,
+        projectId: String? = nil
+    ) {
+        self.eventId = eventId
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectWebhookRotateInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
+public struct ProjectWebhookSetInput: Codable, Sendable {
+    public let events: [String]
+    public let projectId: String?
+    public let url: String
+
+    private enum CodingKeys: String, CodingKey {
+        case events
+        case projectId = "project_id"
+        case url
+    }
+
+    public init(
+        events: [String],
+        projectId: String? = nil,
+        url: String
+    ) {
+        self.events = events
+        self.projectId = projectId
+        self.url = url
+    }
+}
+
+public struct ProjectWebhookTestInput: Codable, Sendable {
+    public let projectId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+
+    public init(projectId: String? = nil) {
+        self.projectId = projectId
+    }
+}
+
 public struct RegenerateRecoveryCodesInput: Codable, Sendable {
     public let factorId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case factorId = "factor_id"
+        case projectId = "project_id"
     }
 
-    public init(factorId: String) {
+    public init(
+        factorId: String,
+        projectId: String? = nil
+    ) {
         self.factorId = factorId
+        self.projectId = projectId
     }
 }
 
@@ -1525,18 +2635,26 @@ public struct RegenerateRecoveryCodesResponse: Codable, Sendable {
 }
 
 public struct ResetPasswordRequest: Codable, Sendable {
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
     public let newPassword: String
     public let resetToken: String
 
     private enum CodingKeys: String, CodingKey {
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
         case newPassword = "new_password"
         case resetToken = "reset_token"
     }
 
     public init(
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
         newPassword: String,
         resetToken: String
     ) {
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
         self.newPassword = newPassword
         self.resetToken = resetToken
     }
@@ -1570,30 +2688,40 @@ public struct ResetPasswordResponse: Codable, Sendable {
 
 public struct RevocationListResponse: Codable, Sendable {
     public let asOf: Date
+    public let completeSince: Date?
     public let revoked: [UUID]
+    public let truncated: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case asOf = "as_of"
+        case completeSince = "complete_since"
         case revoked
+        case truncated
     }
 
     public init(
         asOf: Date,
-        revoked: [UUID]
+        completeSince: Date? = nil,
+        revoked: [UUID],
+        truncated: Bool? = nil
     ) {
         self.asOf = asOf
+        self.completeSince = completeSince
         self.revoked = revoked
+        self.truncated = truncated
     }
 }
 
 public struct RevokeInput: Codable, Sendable {
     public let principalId: String?
+    public let projectId: String?
     public let reason: String?
     public let refreshTokenHashHex: String?
     public let sessionId: String?
 
     private enum CodingKeys: String, CodingKey {
         case principalId = "principal_id"
+        case projectId = "project_id"
         case reason
         case refreshTokenHashHex = "refresh_token_hash_hex"
         case sessionId = "session_id"
@@ -1601,11 +2729,13 @@ public struct RevokeInput: Codable, Sendable {
 
     public init(
         principalId: String? = nil,
+        projectId: String? = nil,
         reason: String? = nil,
         refreshTokenHashHex: String? = nil,
         sessionId: String? = nil
     ) {
         self.principalId = principalId
+        self.projectId = projectId
         self.reason = reason
         self.refreshTokenHashHex = refreshTokenHashHex
         self.sessionId = sessionId
@@ -1614,13 +2744,19 @@ public struct RevokeInput: Codable, Sendable {
 
 public struct RevokePasskeyInput: Codable, Sendable {
     public let factorId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case factorId = "factor_id"
+        case projectId = "project_id"
     }
 
-    public init(factorId: String) {
+    public init(
+        factorId: String,
+        projectId: String? = nil
+    ) {
         self.factorId = factorId
+        self.projectId = projectId
     }
 }
 
@@ -1662,13 +2798,19 @@ public struct RevokeResponse: Codable, Sendable {
 
 public struct RevokeTOTPInput: Codable, Sendable {
     public let factorId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case factorId = "factor_id"
+        case projectId = "project_id"
     }
 
-    public init(factorId: String) {
+    public init(
+        factorId: String,
+        projectId: String? = nil
+    ) {
         self.factorId = factorId
+        self.projectId = projectId
     }
 }
 
@@ -1687,18 +2829,22 @@ public struct RevokeTOTPResponse: Codable, Sendable {
 public struct ServiceListInput: Codable, Sendable {
     public let includeRetired: Bool?
     public let owningPrincipal: String?
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case includeRetired = "include_retired"
         case owningPrincipal = "owning_principal"
+        case projectId = "project_id"
     }
 
     public init(
         includeRetired: Bool? = nil,
-        owningPrincipal: String? = nil
+        owningPrincipal: String? = nil,
+        projectId: String? = nil
     ) {
         self.includeRetired = includeRetired
         self.owningPrincipal = owningPrincipal
+        self.projectId = projectId
     }
 }
 
@@ -1759,21 +2905,25 @@ public struct ServiceListResponseServicesItem: Codable, Sendable {
 public struct ServiceRegisterInput: Codable, Sendable {
     public let name: String
     public let owningPrincipal: String?
+    public let projectId: String?
     public let scopes: [String]
 
     private enum CodingKeys: String, CodingKey {
         case name
         case owningPrincipal = "owning_principal"
+        case projectId = "project_id"
         case scopes
     }
 
     public init(
         name: String,
         owningPrincipal: String? = nil,
+        projectId: String? = nil,
         scopes: [String]
     ) {
         self.name = name
         self.owningPrincipal = owningPrincipal
+        self.projectId = projectId
         self.scopes = scopes
     }
 }
@@ -1836,13 +2986,19 @@ public struct ServiceRegisterResponseServicePrincipal: Codable, Sendable {
 
 public struct ServiceRevokeInput: Codable, Sendable {
     public let clientId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case clientId = "client_id"
+        case projectId = "project_id"
     }
 
-    public init(clientId: String) {
+    public init(
+        clientId: String,
+        projectId: String? = nil
+    ) {
         self.clientId = clientId
+        self.projectId = projectId
     }
 }
 
@@ -1866,13 +3022,19 @@ public struct ServiceRevokeResponse: Codable, Sendable {
 
 public struct ServiceRotateSecretInput: Codable, Sendable {
     public let clientId: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case clientId = "client_id"
+        case projectId = "project_id"
     }
 
-    public init(clientId: String) {
+    public init(
+        clientId: String,
+        projectId: String? = nil
+    ) {
         self.clientId = clientId
+        self.projectId = projectId
     }
 }
 
@@ -1930,6 +3092,40 @@ public struct ServiceView: Codable, Sendable {
     }
 }
 
+public struct SessionCheckRequest: Codable, Sendable {
+    public let sessionId: UUID
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+    }
+
+    public init(sessionId: UUID) {
+        self.sessionId = sessionId
+    }
+}
+
+public struct SessionCheckResponse: Codable, Sendable {
+    public let live: Bool
+    public let principalId: UUID?
+    public let sessionId: UUID
+
+    private enum CodingKeys: String, CodingKey {
+        case live
+        case principalId = "principal_id"
+        case sessionId = "session_id"
+    }
+
+    public init(
+        live: Bool,
+        principalId: UUID? = nil,
+        sessionId: UUID
+    ) {
+        self.live = live
+        self.principalId = principalId
+        self.sessionId = sessionId
+    }
+}
+
 public struct SessionView: Codable, Sendable {
     public let expiresAt: Date
     public let id: UUID
@@ -1958,13 +3154,19 @@ public struct SessionView: Codable, Sendable {
 
 public struct SetPasswordInput: Codable, Sendable {
     public let password: String
+    public let projectId: String?
 
     private enum CodingKeys: String, CodingKey {
         case password
+        case projectId = "project_id"
     }
 
-    public init(password: String) {
+    public init(
+        password: String,
+        projectId: String? = nil
+    ) {
         self.password = password
+        self.projectId = projectId
     }
 }
 
@@ -1977,6 +3179,86 @@ public struct SetPasswordResponse: Codable, Sendable {
 
     public init(factorId: UUID) {
         self.factorId = factorId
+    }
+}
+
+public struct SignInMethod: Codable, Sendable {
+    public let createdAt: Date?
+    public let email: String?
+    public let factorId: UUID?
+    public let kind: String
+    public let lastUsedAt: Date?
+    public let verified: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case email
+        case factorId = "factor_id"
+        case kind
+        case lastUsedAt = "last_used_at"
+        case verified
+    }
+
+    public init(
+        createdAt: Date? = nil,
+        email: String? = nil,
+        factorId: UUID? = nil,
+        kind: String,
+        lastUsedAt: Date? = nil,
+        verified: Bool? = nil
+    ) {
+        self.createdAt = createdAt
+        self.email = email
+        self.factorId = factorId
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.verified = verified
+    }
+}
+
+public struct SignInMethodsResponse: Codable, Sendable {
+    public let methods: [SignInMethodsResponseMethodsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case methods
+    }
+
+    public init(methods: [SignInMethodsResponseMethodsItem]) {
+        self.methods = methods
+    }
+}
+
+public struct SignInMethodsResponseMethodsItem: Codable, Sendable {
+    public let createdAt: Date?
+    public let email: String?
+    public let factorId: UUID?
+    public let kind: String
+    public let lastUsedAt: Date?
+    public let verified: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case email
+        case factorId = "factor_id"
+        case kind
+        case lastUsedAt = "last_used_at"
+        case verified
+    }
+
+    public init(
+        createdAt: Date? = nil,
+        email: String? = nil,
+        factorId: UUID? = nil,
+        kind: String,
+        lastUsedAt: Date? = nil,
+        verified: Bool? = nil
+    ) {
+        self.createdAt = createdAt
+        self.email = email
+        self.factorId = factorId
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.verified = verified
     }
 }
 
@@ -2002,14 +3284,78 @@ public struct VerifyTOTPRequest: Codable, Sendable {
     }
 }
 
+public struct WebhookDeliveryInfo: Codable, Sendable {
+    public let attempts: Int
+    public let createdAt: Date
+    public let deliveredAt: Date?
+    public let eventId: String
+    public let lastAttemptAt: Date?
+    public let lastError: String?
+    public let lastStatus: Int?
+    public let nextAttemptAt: Date?
+    public let principalId: String?
+    public let retryUntil: Date?
+    public let status: String
+    public let type: String
+
+    private enum CodingKeys: String, CodingKey {
+        case attempts
+        case createdAt = "created_at"
+        case deliveredAt = "delivered_at"
+        case eventId = "event_id"
+        case lastAttemptAt = "last_attempt_at"
+        case lastError = "last_error"
+        case lastStatus = "last_status"
+        case nextAttemptAt = "next_attempt_at"
+        case principalId = "principal_id"
+        case retryUntil = "retry_until"
+        case status
+        case type
+    }
+
+    public init(
+        attempts: Int,
+        createdAt: Date,
+        deliveredAt: Date? = nil,
+        eventId: String,
+        lastAttemptAt: Date? = nil,
+        lastError: String? = nil,
+        lastStatus: Int? = nil,
+        nextAttemptAt: Date? = nil,
+        principalId: String? = nil,
+        retryUntil: Date? = nil,
+        status: String,
+        type: String
+    ) {
+        self.attempts = attempts
+        self.createdAt = createdAt
+        self.deliveredAt = deliveredAt
+        self.eventId = eventId
+        self.lastAttemptAt = lastAttemptAt
+        self.lastError = lastError
+        self.lastStatus = lastStatus
+        self.nextAttemptAt = nextAttemptAt
+        self.principalId = principalId
+        self.retryUntil = retryUntil
+        self.status = status
+        self.type = type
+    }
+}
+
 public struct WhoInput: Codable, Sendable {
+    public let projectId: String?
     public let token: String?
 
     private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
         case token
     }
 
-    public init(token: String? = nil) {
+    public init(
+        projectId: String? = nil,
+        token: String? = nil
+    ) {
+        self.projectId = projectId
         self.token = token
     }
 }

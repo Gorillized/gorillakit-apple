@@ -12,44 +12,59 @@ import UIKit
 import AppKit
 #endif
 
-// Result of an Apple sign-in attempt. hashedNonce is what the SDK posts
-// to gkit-auth as the `nonce` field of POST /v1/sessions/apple — it is
-// the SHA-256 (base64url) of the per-attempt random nonce, the same
-// value Apple writes back into the identity token's `nonce` claim.
-// Posting the SAME hashed value the backend's apple.Verifier compares
-// against the claim closes the nonce-binding loop.
+// Result of an Apple sign-in attempt. hashedNonce is the value the
+// driver handed to Apple, which Apple writes into the identity token's
+// `nonce` claim. It is NOT what the SDK posts to gkit-auth: the SDK
+// posts the raw nonce (see AppleNonce), and the server hashes it and
+// compares the result with the claim.
 internal struct AppleIdentityResult: Sendable, Equatable {
     let identityToken: String
     let hashedNonce: String
     let user: String
     let email: String?
+    // authorizationCode is the short-lived code Apple returns with the
+    // token. The server redeems it for Apple's refresh token so it can
+    // revoke the app's access when the account is deleted.
+    var authorizationCode: String? = nil
 }
 
 // AppleSignInDriver is the seam tests stub out. Production wraps
 // AuthenticationServices (`ASAuthorizationAppleIDProvider`); tests
 // inject a fake driver returning a pre-canned token whose nonce claim
-// matches the hashedNonce the SDK will send.
+// is the hashedNonce the driver was given. The SDK then posts the raw
+// nonce, never the hash.
 internal protocol AppleSignInDriver: Sendable {
     func signIn(hashedNonce: String) async throws -> AppleIdentityResult
 }
 
-// Generates a per-attempt random raw nonce and returns its SHA-256 in
-// base64url. The raw nonce is intentionally NOT exposed — only the
-// hash crosses the trust boundary, per Apple's recommended
-// nonce-binding pattern.
+// One sign-in attempt's nonce, in its two forms.
+//
+// `hashed` goes to Apple, which copies it into the identity token.
+// `raw` goes only to gkit-auth, in the body of POST /v1/sessions/apple.
+// The server hashes the raw value and compares it with the token's
+// claim, so someone who captured the identity token (and with it the
+// hash) still cannot sign in: they do not have the raw value.
+internal struct AppleNonce: Sendable, Equatable {
+    let raw: String
+    let hashed: String
+}
+
+// Generates a per-attempt random nonce. The hash is the lowercase hex
+// SHA-256 of the raw nonce's UTF-8 bytes, which is what the server
+// computes (apple.HashNonce in the Go code).
 internal enum NonceGenerator {
-    static func make() -> String {
+    static func make() -> AppleNonce {
         var bytes = [UInt8](repeating: 0, count: 32)
         let result = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         precondition(result == errSecSuccess, "SecRandomCopyBytes failed")
         let raw = Data(bytes).base64URLEncodedString()
-        return hashSHA256Base64URL(raw)
+        return AppleNonce(raw: raw, hashed: hashSHA256Hex(raw))
     }
 
-    static func hashSHA256Base64URL(_ s: String) -> String {
+    static func hashSHA256Hex(_ s: String) -> String {
         #if canImport(CryptoKit)
         let digest = SHA256.hash(data: Data(s.utf8))
-        return Data(digest).base64URLEncodedString()
+        return digest.map { String(format: "%02x", $0) }.joined()
         #else
         return s
         #endif
@@ -127,7 +142,8 @@ private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelega
             identityToken: identityToken,
             hashedNonce: hashedNonce,
             user: credential.user,
-            email: credential.email
+            email: credential.email,
+            authorizationCode: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
         ))
         continuation = nil
     }

@@ -23,7 +23,7 @@ public struct AuthScreen: View {
         client: AuthClient,
         mode: AuthScreenMode = .signIn,
         theme: AuthScreenTheme = .default,
-        enabledFactors: Set<FactorKind> = FactorKind.all,
+        enabledFactors: Set<FactorKind>? = nil,
         onComplete: @escaping (Session) -> Void,
         onCancel: (() -> Void)? = nil
     ) {
@@ -31,10 +31,17 @@ public struct AuthScreen: View {
         _viewModel = StateObject(wrappedValue: AuthScreenViewModel(
             client: client,
             mode: mode,
-            enabledFactors: enabledFactors,
+            enabledFactors: AuthScreen.factors(enabledFactors, client: client),
             onComplete: onComplete,
             onCancel: onCancel
         ))
+    }
+
+    // factors are the factors to show: those given, else the project's
+    // own sign-in methods from its config document, or every factor
+    // when the config does not say.
+    internal static func factors(_ given: Set<FactorKind>?, client: AuthClient) -> Set<FactorKind> {
+        given ?? client.config.enabledFactors
     }
 
     // Test seam — lets unit tests inject a pre-built view model so
@@ -317,10 +324,19 @@ extension AuthError: LocalizedError {
         case .appleSignInFailed:           return AuthScreenStrings.errorAppleFailed
         case .appleTokenInvalid:           return AuthScreenStrings.errorAppleTokenInvalid
         case .principalDeleted:            return AuthScreenStrings.errorPrincipalDeleted
+        case .principalDeletionPending:    return AuthScreenStrings.errorPrincipalDeletionPending
         case .sessionNotFound:             return AuthScreenStrings.errorSessionNotFound
         case .sessionExpired, .sessionRevoked, .refreshReplay:
             return AuthScreenStrings.errorSessionEnded
         case .appleJWKSStale:              return AuthScreenStrings.errorAppleFailed
+        case .googleTokenInvalid, .googleJWKSStale:
+            return AuthScreenStrings.errorGoogleFailed
+        case .emailCodeInvalid:            return AuthScreenStrings.errorEmailCodeInvalid
+        case .identityTaken:               return AuthScreenStrings.errorIdentityTaken
+        case .lastSignInMethod:            return AuthScreenStrings.errorLastSignInMethod
+        case .emailAlreadySet:             return AuthScreenStrings.errorEmailAlreadySet
+        case .sessionUnconfirmed, .sessionCheckUnavailable:
+            return AuthScreenStrings.errorUnexpected
         case .forbidden:                   return AuthScreenStrings.errorForbidden
         case .unauthorized:                return AuthScreenStrings.errorUnauthorized
         case .malformedRequest:            return AuthScreenStrings.errorMalformedRequest

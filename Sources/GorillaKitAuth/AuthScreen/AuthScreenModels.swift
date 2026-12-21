@@ -35,10 +35,19 @@ public struct PrimaryPending: Equatable, Sendable {
     public let factorKind: FactorKind
     public let email: String
     public let password: String?
+    // magicLinkToken is the link waiting for the authenticator code;
+    // the server leaves it usable until the code is right.
+    public let magicLinkToken: String?
 
-    public init(factorKind: FactorKind, email: String, password: String? = nil) {
+    public init(
+        factorKind: FactorKind,
+        email: String,
+        password: String? = nil,
+        magicLinkToken: String? = nil
+    ) {
         self.factorKind = factorKind
         self.email = email
         self.password = password
+        self.magicLinkToken = magicLinkToken
     }
 }

@@ -16,11 +16,20 @@ import Security
 // OSStatus values so call sites can pattern-match.
 internal struct KeychainStorage: Sendable {
     enum Account: String, Sendable {
+        // The whole session as one JSON item (see TokenStore).
+        case session = "gkit-auth.session"
+        // One field per item: the layout before `session`, read once to
+        // move an existing session across.
         case accessToken = "gkit-auth.accessToken"
         case accessExpiresAt = "gkit-auth.accessExpiresAt"
         case refreshToken = "gkit-auth.refreshToken"
         case principalID = "gkit-auth.principalId"
         case scopes = "gkit-auth.scopes"
+        // Set once this service has been signed out of: from then on
+        // the shared service is not read (TokenStore).
+        case sharedDone = "gkit-auth.sharedDone"
+
+        static let legacy: [Account] = [.accessToken, .accessExpiresAt, .refreshToken, .principalID, .scopes]
     }
 
     enum KeychainError: Error, Equatable {
@@ -80,7 +89,7 @@ internal struct KeychainStorage: Sendable {
     }
 
     func deleteAll() throws {
-        for a in [Account.accessToken, .accessExpiresAt, .refreshToken, .principalID, .scopes] {
+        for a in [Account.session, Account.sharedDone] + Account.legacy {
             try delete(a)
         }
     }

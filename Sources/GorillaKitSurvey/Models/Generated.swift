@@ -92,6 +92,68 @@ public struct Choice: Codable, Sendable {
     }
 }
 
+public struct EnsureInput: Codable, Sendable {
+    public let keys: [EnsureInputKeysItem]
+    public let name: String
+    public let projectId: String
+    public let slug: String
+
+    private enum CodingKeys: String, CodingKey {
+        case keys
+        case name
+        case projectId = "project_id"
+        case slug
+    }
+
+    public init(
+        keys: [EnsureInputKeysItem],
+        name: String,
+        projectId: String,
+        slug: String
+    ) {
+        self.keys = keys
+        self.name = name
+        self.projectId = projectId
+        self.slug = slug
+    }
+}
+
+public struct EnsureInputKeysItem: Codable, Sendable {
+    public let hash: String
+    public let kind: String
+
+    private enum CodingKeys: String, CodingKey {
+        case hash
+        case kind
+    }
+
+    public init(
+        hash: String,
+        kind: String
+    ) {
+        self.hash = hash
+        self.kind = kind
+    }
+}
+
+public struct EnsureOutput: Codable, Sendable {
+    public let client: [String: AnyCodable]?
+    public let secretsRequired: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case client
+        case secretsRequired = "secrets_required"
+    }
+
+    public init(
+        client: [String: AnyCodable]? = nil,
+        secretsRequired: [String]? = nil
+    ) {
+        self.client = client
+        self.secretsRequired = secretsRequired
+    }
+}
+
 public struct ExportInput: Codable, Sendable {
     public let definitionId: UUID
     public let format: String

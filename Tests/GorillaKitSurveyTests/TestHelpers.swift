@@ -11,6 +11,7 @@ func makeSession() -> URLSession {
 
 func makeClient(
     baseURL: URL = URL(string: "https://stub.test")!,
+    apiKey: String? = nil,
     session: URLSession,
     cacheRoot: URL,
     queueRoot: URL? = nil,
@@ -25,6 +26,7 @@ func makeClient(
     let queue = ResponseQueue(rootDir: queueRoot ?? cacheRoot, fileSystem: queueFileSystem)
     return SurveyClient(
         baseURL: baseURL,
+        apiKey: apiKey,
         urlSession: session,
         cache: cache,
         queue: queue,

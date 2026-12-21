@@ -21,6 +21,17 @@ final class SurveyClientDefinitionTests: XCTestCase {
         XCTAssertNil(URLProtocolStub.requests[0].value(forHTTPHeaderField: "If-None-Match"))
     }
 
+    func testDefinitionFetchSendsTheProjectKey() async throws {
+        let body = sampleDefinitionJSON(id: "00000000-0000-0000-0000-000000000002")
+        URLProtocolStub.reset { _ in
+            .response(.init(status: 200, headers: ["ETag": "\"v1\""], body: body))
+        }
+        let client = makeClient(apiKey: "gk_pub_test", session: makeSession(), cacheRoot: makeTempDir())
+        _ = await client.loadDefinition(id: UUID().uuidString)
+        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+        XCTAssertEqual(URLProtocolStub.requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer gk_pub_test")
+    }
+
     func testCachedFetchSendsIfNoneMatchAnd304ReturnsCachedBody() async throws {
         let id = UUID().uuidString
         let body = sampleDefinitionJSON(id: "00000000-0000-0000-0000-000000000002")

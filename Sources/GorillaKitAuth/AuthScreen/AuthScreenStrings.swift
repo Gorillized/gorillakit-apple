@@ -65,6 +65,38 @@ internal enum AuthScreenStrings {
 
     static let signedInHeadline = localized("auth.signedIn.headline", "Signed in")
 
+    // Sign-in methods (SignInMethodsView)
+    static let methodsHeader = localized("auth.methods.header", "Sign-in methods")
+    static let methodApple = localized("auth.methods.kind.apple", "Apple")
+    static let methodGoogle = localized("auth.methods.kind.google", "Google")
+    static let methodPasskey = localized("auth.methods.kind.passkey", "Passkey")
+    static let methodPassword = localized("auth.methods.kind.password", "Password")
+    static let methodEmail = localized("auth.methods.kind.email", "Email")
+    static let methodAdded = localized("auth.methods.added", "Added %@")
+    static let methodNotVerified = localized("auth.methods.notVerified", "%@ · Not verified")
+    static let methodsAdd = localized("auth.methods.add", "Add a way to sign in")
+    static let methodsAddEmail = localized("auth.methods.add.email", "Email address")
+    static let methodsRemove = localized("auth.methods.remove", "Remove")
+    static let methodsRemoveTitle = localized("auth.methods.remove.title", "Remove %@?")
+    static let methodsRemoveMessage = localized("auth.methods.remove.message",
+        "You won't be able to sign in with it any more.")
+    static let methodsEmailTitle = localized("auth.methods.email.title", "Add email address")
+    static let methodsEmailMessage = localized("auth.methods.email.message",
+        "We'll email a code to this address.")
+    static let methodsSendCode = localized("auth.methods.email.send", "Send code")
+    static let methodsCodeHeader = localized("auth.methods.code.header", "Confirm email address")
+    static let methodsCodeFooter = localized("auth.methods.code.footer", "Enter the code sent to %@")
+    static let methodsCodePlaceholder = localized("auth.methods.code.placeholder", "Code")
+    static let methodsConfirm = localized("auth.methods.code.confirm", "Confirm")
+    static let methodsErrorTitle = localized("auth.methods.error.title", "Couldn't change how you sign in")
+    static let methodsLastTitle = localized("auth.methods.last.title", "This is your only way to sign in")
+    static let methodsLastMessage = localized("auth.methods.last.message",
+        "Add another way to sign in first, then remove this one.")
+    static let methodsVerify = localized("auth.methods.verify", "Verify")
+    static let methodsLoadErrorTitle = localized("auth.methods.error.load", "Couldn't load how you sign in")
+    static let methodsPasskeyNameFallback = localized("auth.methods.passkeyName", "Account")
+    static let ok = localized("auth.ok", "OK")
+
     // Errors
     static let errorAppleCancelled = localized("auth.error.appleCancelled",
         "Apple sign-in was cancelled.")
@@ -73,7 +105,9 @@ internal enum AuthScreenStrings {
     static let errorAppleTokenInvalid = localized("auth.error.appleTokenInvalid",
         "Apple identity token was rejected. Please try signing in again.")
     static let errorPrincipalDeleted = localized("auth.error.principalDeleted",
-        "This account has been removed.")
+        "This account was deleted.")
+    static let errorPrincipalDeletionPending = localized("auth.error.principalDeletionPending",
+        "This account was deleted and can still be restored. Contact the app's support.")
     static let errorSessionNotFound = localized("auth.error.sessionNotFound",
         "Your session could not be found.")
     static let errorSessionEnded = localized("auth.error.sessionEnded",
@@ -116,6 +150,16 @@ internal enum AuthScreenStrings {
         "That link has already been used.")
     static let errorMagicLinkInvalid = localized("auth.error.magicLinkInvalid",
         "That link is no longer valid.")
+    static let errorGoogleFailed = localized("auth.error.googleFailed",
+        "Google sign-in failed. Please try again.")
+    static let errorEmailCodeInvalid = localized("auth.error.emailCodeInvalid",
+        "That code is wrong, used or expired. Check the newest email, or send a new one.")
+    static let errorIdentityTaken = localized("auth.error.identityTaken",
+        "That sign-in already belongs to another account.")
+    static let errorLastSignInMethod = localized("auth.error.lastSignInMethod",
+        "This is your last way to sign in. Add another one first.")
+    static let errorEmailAlreadySet = localized("auth.error.emailAlreadySet",
+        "Your account already has an email address.")
     static let errorRateLimited = localized("auth.error.rateLimited",
         "Too many attempts. Please wait a moment and try again.")
     static let errorUnexpected = localized("auth.error.unexpected",

@@ -18,6 +18,24 @@ final class SurveyClientSubmitTests: XCTestCase {
         XCTAssertNotNil(URLProtocolStub.requests[0].value(forHTTPHeaderField: "Idempotency-Key"))
     }
 
+    func testSendsTheProjectKeyWhenGiven() async throws {
+        URLProtocolStub.reset { _ in
+            .response(.init(status: 201, body: Data("{}".utf8)))
+        }
+        let keyed = makeClient(apiKey: "gk_pub_test", session: makeSession(), cacheRoot: makeTempDir())
+        await keyed.submit(response: sampleResponse())
+        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+        XCTAssertEqual(URLProtocolStub.requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer gk_pub_test")
+
+        URLProtocolStub.reset { _ in
+            .response(.init(status: 201, body: Data("{}".utf8)))
+        }
+        let bare = makeClient(session: makeSession(), cacheRoot: makeTempDir())
+        await bare.submit(response: sampleResponse())
+        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+        XCTAssertNil(URLProtocolStub.requests[0].value(forHTTPHeaderField: "Authorization"))
+    }
+
     func testRetriesOn5xxThenSucceeds() async throws {
         var callCount = 0
         URLProtocolStub.reset { _ in

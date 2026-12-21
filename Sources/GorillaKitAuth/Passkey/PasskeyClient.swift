@@ -14,24 +14,51 @@ internal final class PasskeyClient: @unchecked Sendable {
     private let urlSession: URLSession
     private let driver: PasskeyDriver
     private let rpID: String
+    // projectKey is the project's publishable key, sent with every
+    // request (see AuthConfig.publishableKey).
+    private let projectKey: String?
 
-    init(baseURL: URL, urlSession: URLSession, driver: PasskeyDriver, rpID: String) {
+    init(baseURL: URL, urlSession: URLSession, driver: PasskeyDriver, rpID: String, projectKey: String? = nil) {
         self.baseURL = baseURL
         self.urlSession = urlSession
         self.driver = driver
         self.rpID = rpID
+        self.projectKey = projectKey
     }
 
     // register drives the full registration ceremony for the supplied
     // bearer-authenticated principal: GET options, run the
     // ASAuthorization registration request, POST the response, return
     // the new factor id.
-    func register(authToken: String, displayName: String) async throws -> UUID {
-        let beginResp = try await postBegin(
-            path: "/v1/factors/webauthn/registration/begin",
-            authToken: authToken,
-            body: EmptyBody()
-        )
+    //
+    // `renew`, when given, is asked for a new token once when the
+    // server refuses the one sent (it gets the refused token); the
+    // step is then sent again with it. The server checks the token
+    // before the challenge, so the passkey the person just made still
+    // registers without a second ceremony.
+    func register(
+        authToken: String,
+        displayName: String,
+        renew: (@Sendable (String) async throws -> String)? = nil
+    ) async throws -> UUID {
+        var token = authToken
+        var renewed = false
+        func withToken<T>(_ step: (String) async throws -> T) async throws -> T {
+            do {
+                return try await step(token)
+            } catch let err as AuthError where err.refusesTheToken && renew != nil && !renewed {
+                renewed = true
+                token = try await renew!(token)
+                return try await step(token)
+            }
+        }
+        let beginResp = try await withToken { token in
+            try await postBegin(
+                path: "/v1/factors/webauthn/registration/begin",
+                authToken: token,
+                body: EmptyBody()
+            )
+        }
         let begin = try parseRegistrationBegin(beginResp)
         let attestation = try await driver.register(
             rpID: rpID,
@@ -39,12 +66,38 @@ internal final class PasskeyClient: @unchecked Sendable {
             userName: displayName,
             challenge: begin.challenge
         )
-        let resp: FactorRegistrationFinishResponse = try await postRaw(
-            path: "/v1/factors/webauthn/registration/finish",
-            authToken: authToken,
+        let resp: FactorRegistrationFinishResponse = try await withToken { token in
+            try await postRaw(
+                path: "/v1/factors/webauthn/registration/finish",
+                authToken: token,
+                body: attestation.rawJSON
+            )
+        }
+        return resp.factorId
+    }
+
+    // signUp makes a new account whose way in is a new passkey: the
+    // sign-up ceremony's begin (no account, no token), the platform
+    // passkey (always discoverable, user verification required), then
+    // finish, which answers with the new account's session.
+    func signUp(name: String) async throws -> PasskeySignUpResponse {
+        let beginResp = try await postBegin(
+            path: "/v1/sessions/webauthn/signup/begin",
+            authToken: nil,
+            body: PasskeySignUpBeginRequest(name: name.isEmpty ? nil : name)
+        )
+        let begin = try parseRegistrationBegin(beginResp)
+        let attestation = try await driver.register(
+            rpID: rpID,
+            userID: begin.userID,
+            userName: name.isEmpty ? begin.userName : name,
+            challenge: begin.challenge
+        )
+        return try await postRaw(
+            path: "/v1/sessions/webauthn/signup/finish",
+            authToken: nil,
             body: attestation.rawJSON
         )
-        return resp.factorId
     }
 
     // signIn drives the discoverable-credential authentication
@@ -76,6 +129,7 @@ internal final class PasskeyClient: @unchecked Sendable {
     private struct RegistrationBegin {
         let challenge: Data
         let userID: Data
+        let userName: String
     }
 
     private struct AssertionBegin {
@@ -91,13 +145,14 @@ internal final class PasskeyClient: @unchecked Sendable {
             throw AuthError.passkeyFailed(message: "registration/begin: invalid response shape")
         }
         let userID: Data
-        if let user = response["user"] as? [String: Any], let idStr = user["id"] as? String,
-           let bytes = Data(base64URLEncoded: idStr) {
+        let user = response["user"] as? [String: Any]
+        if let idStr = user?["id"] as? String, let bytes = Data(base64URLEncoded: idStr) {
             userID = bytes
         } else {
             userID = Data()
         }
-        return RegistrationBegin(challenge: challenge, userID: userID)
+        let userName = (user?["name"] as? String) ?? ""
+        return RegistrationBegin(challenge: challenge, userID: userID, userName: userName)
     }
 
     private func parseAssertionBegin(_ data: Data) throws -> AssertionBegin {
@@ -125,6 +180,9 @@ internal final class PasskeyClient: @unchecked Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let projectKey, !projectKey.isEmpty {
+            request.setValue(projectKey, forHTTPHeaderField: AuthConfig.projectKeyHeader)
+        }
         if let authToken {
             request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
         }
@@ -139,6 +197,9 @@ internal final class PasskeyClient: @unchecked Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let projectKey, !projectKey.isEmpty {
+            request.setValue(projectKey, forHTTPHeaderField: AuthConfig.projectKeyHeader)
+        }
         if let authToken {
             request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
         }

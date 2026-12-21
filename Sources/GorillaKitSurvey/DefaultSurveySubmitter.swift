@@ -75,9 +75,9 @@ public let kDefaultSurveySubmitterIdempotencyKeyField = "gkit_idempotency_key"
 /// peer) requires `Codable & Sendable & Equatable`. Consumers wiring
 /// both together must satisfy the stricter store-side bound.
 ///
-/// `apiKey` is the project bearer token. It is held here for the future
-/// SDK auth seam; the current `SurveyClient` does not yet attach
-/// `Authorization` headers, so the field is plumbed but unused.
+/// `apiKey` is the project's key. The convenience init hands it to the
+/// `SurveyClient` it builds, which sends it with every request; with
+/// the designated init, give the key to your `SurveyClient` instead.
 public final class DefaultSurveySubmitter<
     Answers: Encodable & Sendable,
     Metadata: Encodable & Sendable
@@ -85,8 +85,6 @@ public final class DefaultSurveySubmitter<
 
     private let client: SurveyClient
     private let projectID: String
-    // TODO(survey-auth): wire `apiKey` into the request once SurveyClient
-    // grows an Authorization-header seam.
     private let apiKey: String
     private let definitionID: String
     private let definitionVersion: Int
@@ -113,7 +111,7 @@ public final class DefaultSurveySubmitter<
         definitionVersion: Int
     ) {
         self.init(
-            client: SurveyClient(baseURL: baseURL),
+            client: SurveyClient(baseURL: baseURL, apiKey: apiKey),
             projectID: projectID,
             apiKey: apiKey,
             definitionID: definitionID,

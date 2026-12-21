@@ -10,6 +10,7 @@ final class FakeAppleDriver: AppleSignInDriver, @unchecked Sendable {
     let user: String
     let email: String?
     var observedHashedNonce: String?
+    var authorizationCode: String? = nil
     var override: (@Sendable (String) async throws -> AppleIdentityResult)?
 
     init(identityToken: String = "fake.identity.token", user: String = "001234.abcdef", email: String? = nil) {
@@ -27,7 +28,8 @@ final class FakeAppleDriver: AppleSignInDriver, @unchecked Sendable {
             identityToken: identityToken,
             hashedNonce: hashedNonce,
             user: user,
-            email: email
+            email: email,
+            authorizationCode: authorizationCode
         )
     }
 }
