@@ -17,8 +17,20 @@ internal final class PasskeyClient: @unchecked Sendable {
     // projectKey is the project's publishable key, sent with every
     // request (see AuthConfig.publishableKey).
     private let projectKey: String?
+    // sessionHeaders go with the two requests that open a session
+    // (sign-up finish, sign-in): the terms the person agreed to.
+    private let sessionHeaders: [String: String]
+    // afterSheet runs once a sign-in's sheet has closed, before auth is
+    // asked for the session, and can stop it by throwing.
+    private let afterSheet: @Sendable () throws -> Void
 
-    init(baseURL: URL, urlSession: URLSession, driver: PasskeyDriver, rpID: String, projectKey: String? = nil) {
+    init(
+        baseURL: URL, urlSession: URLSession, driver: PasskeyDriver, rpID: String,
+        projectKey: String? = nil, sessionHeaders: [String: String] = [:],
+        afterSheet: @escaping @Sendable () throws -> Void = {}
+    ) {
+        self.afterSheet = afterSheet
+        self.sessionHeaders = sessionHeaders
         self.baseURL = baseURL
         self.urlSession = urlSession
         self.driver = driver
@@ -93,17 +105,21 @@ internal final class PasskeyClient: @unchecked Sendable {
             userName: name.isEmpty ? begin.userName : name,
             challenge: begin.challenge
         )
+        try afterSheet()
         return try await postRaw(
             path: "/v1/sessions/webauthn/signup/finish",
             authToken: nil,
-            body: attestation.rawJSON
+            body: attestation.rawJSON,
+            headers: sessionHeaders
         )
     }
 
     // signIn drives the discoverable-credential authentication
     // ceremony AND mints a session via /v1/sessions/webauthn. Returns
-    // the access + refresh tokens and the resolved principal id.
-    func signIn() async throws -> PostSessionWebAuthnResponse {
+    // the access + refresh tokens and the resolved principal id. A
+    // challenge works once, so a sign-in sent again with the
+    // authenticator code runs the whole ceremony again.
+    func signIn(mfaCode: String? = nil, mfaRecoveryCode: String? = nil) async throws -> PostSessionWebAuthnResponse {
         let beginResp = try await postBegin(
             path: "/v1/factors/webauthn/assertion/begin",
             authToken: nil,
@@ -115,11 +131,26 @@ internal final class PasskeyClient: @unchecked Sendable {
             challenge: begin.challenge,
             allowCredentials: begin.allowCredentialIDs
         )
+        try afterSheet()
         return try await postRaw(
             path: "/v1/sessions/webauthn",
             authToken: nil,
-            body: assertion.rawJSON
+            body: try PasskeyClient.adding(
+                ["mfa_code": mfaCode, "mfa_recovery_code": mfaRecoveryCode].compactMapValues { $0 },
+                to: assertion.rawJSON),
+            headers: sessionHeaders
         )
+    }
+
+    // adding puts the second factor next to the assertion's own fields.
+    // Without one the assertion goes as the driver made it.
+    private static func adding(_ fields: [String: String], to assertion: Data) throws -> Data {
+        guard !fields.isEmpty else { return assertion }
+        guard var root = try JSONSerialization.jsonObject(with: assertion) as? [String: Any] else {
+            throw AuthError.passkeyFailed(message: "assertion: invalid shape")
+        }
+        for (name, value) in fields { root[name] = value }
+        return try JSONSerialization.data(withJSONObject: root)
     }
 
     // MARK: - Wire
@@ -190,7 +221,9 @@ internal final class PasskeyClient: @unchecked Sendable {
         return try await runHTTP(request)
     }
 
-    private func postRaw<Resp: Decodable>(path: String, authToken: String?, body: Data) async throws -> Resp {
+    private func postRaw<Resp: Decodable>(
+        path: String, authToken: String?, body: Data, headers: [String: String] = [:]
+    ) async throws -> Resp {
         var url = baseURL
         url.appendPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
         var request = URLRequest(url: url)
@@ -202,6 +235,9 @@ internal final class PasskeyClient: @unchecked Sendable {
         }
         if let authToken {
             request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
         }
         request.httpBody = body
         let data = try await runHTTP(request)
@@ -228,15 +264,7 @@ internal final class PasskeyClient: @unchecked Sendable {
         if (200..<300).contains(http.statusCode) {
             return data
         }
-        let isProblem = http.value(forHTTPHeaderField: "Content-Type")?
-            .lowercased().contains("application/problem+json") ?? false
-        let code: String?
-        if isProblem, let doc = try? JSONDecoder().decode(ProblemDocument.self, from: data) {
-            code = doc.code
-        } else {
-            code = nil
-        }
-        throw AuthErrorMapper.map(status: http.statusCode, code: code)
+        throw AuthClient.refusal(http, data)
     }
 }
 

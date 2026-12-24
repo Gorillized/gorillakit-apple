@@ -112,8 +112,12 @@ public final class SignInMethodsViewModel: ObservableObject {
 
     // The kinds that are ways in, in the order the server lists them.
     // TOTP and a recovery address are not ways in on their own.
-    static let signInKinds: Set<String> = ["email", "apple", "google", "passkey", "password"]
-    static let removableKinds: Set<String> = ["apple", "google", "passkey", "password"]
+    static let signInKinds: Set<String> = [
+        "email", "apple", "google", "github", "x", "claude", "chatgpt", "passkey", "password",
+    ]
+    static let removableKinds: Set<String> = [
+        "apple", "google", "github", "x", "claude", "chatgpt", "passkey", "password",
+    ]
 
     public var rows: [Row] {
         methods.enumerated().compactMap { index, m in
@@ -137,10 +141,20 @@ public final class SignInMethodsViewModel: ObservableObject {
 
     public var canAddApple: Bool { offers("apple") && !has("apple") }
     public var canAddGoogle: Bool { googleIDToken != nil && offers("google") && !has("google") }
+    // addableProviders are those of GitHub, X, Claude and ChatGPT that
+    // can be added: the app has a return URL (AuthConfig), the project
+    // is known to offer them, and the account has none yet.
+    public var addableProviders: [SignInProvider] {
+        guard client.config.providerCallback != nil else { return [] }
+        // What auth answered last is newer than the config document.
+        let offered = client.cachedSignInOptions?.methods ?? client.config.enabledMethods ?? []
+        return SignInProvider.allCases.filter { offered.contains($0.rawValue) && !has($0.rawValue) }
+    }
     public var canAddEmail: Bool { offers("magic_link") && !has("email") }
     public var canAddPasskey: Bool { offers("passkey") && !client.config.webAuthnRPID.isEmpty }
     public var canAddAny: Bool {
-        state != .signedOut && (canAddApple || canAddGoogle || canAddEmail || canAddPasskey)
+        state != .signedOut && (canAddApple || canAddGoogle || canAddEmail || canAddPasskey
+            || !addableProviders.isEmpty)
     }
 
     // offers is whether the project offers the method; every method when
@@ -190,6 +204,19 @@ public final class SignInMethodsViewModel: ObservableObject {
             }
             guard let token else { return }
             try await self.client.linkGoogle(idToken: token, nonce: nonce.raw)
+        }
+    }
+
+    // place is where the view is, for the page to come up over it.
+    let place = WindowPlace()
+
+    public func addProvider(_ provider: SignInProvider) async {
+        await run {
+            do {
+                try await self.client.linkProvider(provider, place: self.place)
+            } catch AuthError.providerSignInCancelled {
+                return
+            }
         }
     }
 
@@ -354,7 +381,7 @@ public final class SignInMethodsViewModel: ObservableObject {
         case "passkey": return AuthScreenStrings.methodPasskey
         case "password": return AuthScreenStrings.methodPassword
         case "email": return AuthScreenStrings.methodEmail
-        default: return kind
+        default: return SignInProvider(rawValue: kind)?.name ?? kind
         }
     }
 

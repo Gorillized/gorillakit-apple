@@ -69,6 +69,15 @@ final class FactorsServer: @unchecked Sendable {
             let id = UUID().uuidString.lowercased()
             methods.append(["kind": kind, "factor_id": id])
             return .init(statusCode: 200, data: Data(#"{"factor_id":"\#(id)","kind":"\#(kind)"}"#.utf8))
+        case ("POST", "/v1/factors/provider"):
+            linkBodies["provider"] = body
+            let id = UUID().uuidString.lowercased()
+            methods.append(["kind": "github", "factor_id": id])
+            return .init(statusCode: 200, data: Data(#"{"factor_id":"\#(id)","kind":"github"}"#.utf8))
+        case ("POST", "/v1/sign_in_providers/github/start"):
+            linkBodies["start"] = body
+            return .init(statusCode: 200, data: Data(
+                #"{"authorize_url":"https://provider.test/a","expires_in":600}"#.utf8))
         case ("POST", "/v1/factors/email"):
             if let (status, code) = addEmailRefusal {
                 return problem(status, code)
@@ -84,7 +93,7 @@ final class FactorsServer: @unchecked Sendable {
             return .init(statusCode: 200, data: Data(#"{"email":"\#(email)","verified":true}"#.utf8))
         case ("DELETE", _):
             let id = String(path.dropFirst("/v1/factors/".count))
-            let signIn = methods.filter { ["apple", "google", "passkey", "password"].contains($0["kind"] as? String ?? "") }
+            let signIn = methods.filter { ["apple", "google", "github", "passkey", "password"].contains($0["kind"] as? String ?? "") }
             if signIn.count <= 1 && !methods.contains(where: { $0["kind"] as? String == "email" }) {
                 return problem(409, "E_AUTH_LAST_SIGN_IN_METHOD")
             }
@@ -133,7 +142,8 @@ final class SignInMethodsViewModelTests: XCTestCase {
         methods: [String]? = nil,
         rpID: String = "auth.test",
         apple: FakeAppleDriver = FakeAppleDriver(),
-        passkey: FakePasskeyDriver = FakePasskeyDriver()
+        passkey: FakePasskeyDriver = FakePasskeyDriver(),
+        web: FakeWebDriver? = nil
     ) -> AuthClient {
         URLProtocolStub.reset { server.handle($0) }
         var config = AuthConfig(
@@ -142,11 +152,13 @@ final class SignInMethodsViewModelTests: XCTestCase {
             keychainService: keychainService
         )
         config.enabledMethods = methods
+        if web != nil { config.signInReturnURL = URL(string: "divelab://sign-in") }
         return AuthClient(
             config: config,
             urlSession: URLProtocolStub.makeSession(),
             appleDriver: apple,
             passkeyDriver: passkey,
+            webDriver: web ?? FakeWebDriver { _ in throw CancellationError() },
             keychain: keychain,
             clock: { Date() }
         )
@@ -236,6 +248,37 @@ final class SignInMethodsViewModelTests: XCTestCase {
         XCTAssertEqual(sent["id_token"], "google.id.token")
         XCTAssertEqual(NonceGenerator.hashSHA256Hex(sent["nonce"] ?? ""), hashed)
         XCTAssertEqual(vm.rows.map(\.kind), ["passkey", "google"])
+    }
+
+    // GitHub, X, Claude and ChatGPT: offered to add where the project
+    // has them and the app has a return URL.
+    func testAddingAProviderLinksItAndCancellingIsNoError() async {
+        let server = passkeyOnly()
+        let web = FakeWebDriver(back: "divelab://sign-in?gk_ticket=t&gk_provider=github")
+        let vm = SignInMethodsViewModel(client: makeClient(server, methods: ["github", "x"], web: web))
+        await vm.load()
+        XCTAssertEqual(vm.addableProviders, [.github, .x])
+        XCTAssertTrue(vm.canAddAny)
+        await vm.addProvider(.github)
+        XCTAssertNil(vm.error)
+        XCTAssertEqual(server.linkBodies["start"]?["purpose"], "link")
+        XCTAssertEqual(server.linkBodies["provider"]?["ticket"], "t")
+        XCTAssertEqual(vm.rows.map(\.kind), ["passkey", "github"])
+        XCTAssertEqual(vm.rows.last?.title, "GitHub")
+        XCTAssertNotNil(vm.rows.last?.factorID, "it can be removed")
+        XCTAssertEqual(vm.addableProviders, [.x])
+
+        let closed = SignInMethodsViewModel(client: makeClient(
+            passkeyOnly(), methods: ["github"], web: FakeWebDriver { _ in throw CancellationError() }))
+        await closed.load()
+        await closed.addProvider(.github)
+        XCTAssertNil(closed.error)
+        XCTAssertEqual(closed.state, .ready)
+
+        let noReturn = SignInMethodsViewModel(client: makeClient(passkeyOnly(), methods: ["github"]))
+        XCTAssertEqual(noReturn.addableProviders, [])
+        let unknown = SignInMethodsViewModel(client: makeClient(passkeyOnly(), web: web))
+        XCTAssertEqual(unknown.addableProviders, [], "not guessed at")
     }
 
     func testGoogleCancelledByThePersonSendsNothing() async {

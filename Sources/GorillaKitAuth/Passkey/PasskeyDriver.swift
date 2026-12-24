@@ -74,7 +74,7 @@ internal final class ProductionPasskeyDriver: PasskeyDriver {
                 )
                 // A platform passkey is always discoverable; require the
                 // person's face, finger or passcode too, which auth
-                // insists on for a passkey that makes an account.
+                // insists on for every new passkey.
                 request.userVerificationPreference = .required
                 let coordinator = PasskeyCoordinator(mode: .register, continuation: cont)
                 coordinator.run(request: request)
@@ -209,7 +209,8 @@ private final class PasskeyCoordinator: NSObject, ASAuthorizationControllerDeleg
         }
         return ASPresentationAnchor()
         #elseif os(macOS)
-        return NSApplication.shared.keyWindow ?? ASPresentationAnchor()
+        // Not the sign-in card's own panel: the app's window under it.
+        return SheetAnchor.current ?? ASPresentationAnchor()
         #else
         return ASPresentationAnchor()
         #endif

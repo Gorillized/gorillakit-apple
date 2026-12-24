@@ -3,41 +3,140 @@ import Foundation
 import UIKit
 import SwiftUI
 
-// AuthScreenUIHostController hosts AuthScreen inside a
-// UIViewController so UIKit / Storyboard / Coordinator-style apps can
-// present the drop-in auth UI without adopting SwiftUI at the
-// navigation layer. Typical use:
+// AuthScreenUIHostController hosts the sign-in window in a
+// UIViewController, for apps whose navigation is UIKit:
 //
 //     let host = AuthScreenUIHostController(
-//         client: authClient,
-//         onComplete: { session in self.dismiss(animated: true) },
+//         auth: authClient,
+//         onComplete: { _ in self.dismiss(animated: true) },
 //         onCancel:   { self.dismiss(animated: true) }
 //     )
 //     present(host, animated: true)
+//
+// Presented as it is made, it covers the screen with the app dimmed
+// behind the card (`.overFullScreen`, a cross-fade); nothing swipes
+// it away, so its steps always have an X: the app's onCancel, or,
+// where the app gave none, the controller dismissing itself. An app
+// may set another modalPresentationStyle before presenting (a sheet);
+// the card then stands on the sheet's own ground, without the dim.
+// Pushed on a navigation stack or embedded as a child it fills its
+// place on the system's grouped background, and shows an X only if
+// the app gave onCancel.
 public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
+    let viewModel: AuthScreenViewModel
+    private let theme: AuthScreenTheme
+    // settled is how the controller last drew itself.
+    private(set) var settled: Setting?
+
     public init(
-        client: AuthClient,
+        auth: AuthClient,
         mode: AuthScreenMode = .signIn,
         theme: AuthScreenTheme = .default,
-        enabledFactors: Set<FactorKind> = FactorKind.all,
+        methods: Set<FactorKind>? = nil,
+        methodOrder: [AuthScreenMethod]? = nil,
+        google: GoogleSignInProvider? = nil,
+        agentCode: String? = nil,
+        onAgentOutcome: ((AgentConnectOutcome) -> Void)? = nil,
         onComplete: @escaping (Session) -> Void,
         onCancel: (() -> Void)? = nil
     ) {
-        let screen = AuthScreen(
-            client: client,
+        let viewModel = AuthScreenViewModel(
+            auth: auth,
             mode: mode,
-            theme: theme,
-            enabledFactors: enabledFactors,
+            methods: methods,
+            methodOrder: methodOrder,
+            google: google,
+            agentCode: agentCode,
             onComplete: onComplete,
             onCancel: onCancel
         )
-        super.init(rootView: screen)
-        self.modalPresentationStyle = .formSheet
+        viewModel.onAgentOutcome = onAgentOutcome
+        self.viewModel = viewModel
+        self.theme = theme
+        super.init(rootView: AuthScreen(viewModel: viewModel, theme: theme, loadsOptions: true).overDimmedBackdrop())
+        // The card is centred over the dimmed app; it is not a sheet.
+        self.modalPresentationStyle = .overFullScreen
+        self.modalTransitionStyle = .crossDissolve
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not available — AuthScreenUIHostController is constructed in code")
+    }
+
+    // Setting is how the controller is shown.
+    enum Setting: Equatable {
+        // overApp: presented over the app, which shows behind it.
+        case overApp
+        // sheet: presented in a sheet or a full-screen cover of its own.
+        case sheet
+        // embedded: pushed, or a child of another controller.
+        case embedded
+    }
+
+    // setting reads how a controller is shown from what UIKit says of
+    // it.
+    static func setting(presented: Bool, hasParent: Bool, style: UIModalPresentationStyle) -> Setting {
+        guard presented, !hasParent else { return .embedded }
+        switch style {
+        case .overFullScreen, .overCurrentContext, .custom: return .overApp
+        default: return .sheet
+        }
+    }
+
+    public override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        viewModel.windowShown()
+        settle()
+    }
+
+    // shownIn is the window it was last seen in: covered, it is in none.
+    private weak var shownIn: UIWindow?
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        shownIn = view.window
+    }
+
+    // Dismissed or popped, not only covered: a provider's page over the
+    // window ends with it.
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        let around = Array(sequence(first: self as UIViewController) { $0.parent })
+        let leaving = around.contains { $0.isBeingDismissed || $0.isMovingFromParent }
+        // Covered by a full-screen controller it disappears too, and is
+        // still presented, or still in its window's root.
+        let stays = around.last.map {
+            $0.presentingViewController != nil || $0 === shownIn?.rootViewController
+        } ?? false
+        if leaving || !stays {
+            viewModel.windowGone()
+        }
+    }
+
+    // settle draws the window for the way it is shown: the dim only
+    // over the app, an opaque ground everywhere else, and the
+    // controller's own way to close wherever it was presented.
+    func settle() {
+        let setting = AuthScreenUIHostController.setting(
+            presented: presentingViewController != nil, hasParent: parent != nil, style: modalPresentationStyle)
+        let screen = AuthScreen(viewModel: viewModel, theme: theme, loadsOptions: true)
+        switch setting {
+        case .overApp:
+            view.backgroundColor = .clear
+            rootView = screen.overDimmedBackdrop()
+        case .sheet, .embedded:
+            view.backgroundColor = .systemGroupedBackground
+            rootView = screen.overDimmedBackdrop(false)
+        }
+        settled = setting
+        if setting == .embedded {
+            viewModel.hostClose = nil
+        } else {
+            viewModel.hostClose = { [weak self] in
+                self?.presentingViewController?.dismiss(animated: true)
+            }
+        }
     }
 }
 

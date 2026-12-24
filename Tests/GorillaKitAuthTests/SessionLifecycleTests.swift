@@ -137,6 +137,34 @@ final class SessionLifecycleTests: XCTestCase {
         XCTAssertEqual(apiCalls.value, 2)
     }
 
+    // A request made for one person is not sent with another's token, and
+    // another's session is not forgotten.
+    func testACallForSomeoneElseIsNotSent() async throws {
+        let mine = try await seed(access: "a", expiresIn: 900, refresh: "r1")
+        let calls = AtomicInt()
+        URLProtocolStub.reset { _ in
+            calls.increment()
+            return .init(statusCode: 200, data: Data("ok".utf8))
+        }
+        let client = makeClient()
+        let req = URLRequest(url: URL(string: "https://api.test/me")!)
+        do {
+            _ = try await client.authorizedData(for: req, as: UUID())
+            XCTFail("sent as someone else")
+        } catch AuthError.signedInAsAnother {}
+        XCTAssertEqual(calls.value, 0)
+
+        await client.forgetSession(of: UUID())
+        let (_, http) = try await client.authorizedData(for: req, as: mine)
+        XCTAssertEqual(http.statusCode, 200)
+
+        await client.forgetSession(of: mine)
+        do {
+            _ = try await client.getToken()
+            XCTFail("the session is still there")
+        } catch AuthError.noSession {}
+    }
+
     // A second 401 is returned, not retried again.
     func testAuthorizedDataRetriesOnlyOnce() async throws {
         _ = try await seed(access: "old", expiresIn: 900, refresh: "r1")
@@ -227,7 +255,7 @@ final class SessionLifecycleTests: XCTestCase {
     // already refreshed: the stored session is newer than the rejected
     // token, so it is used and the old refresh token is not sent again.
     func testRefreshAfter401UsesASessionRefreshedElsewhere() async throws {
-        _ = try await seed(access: "old", expiresIn: 900, refresh: "r1")
+        let id = try await seed(access: "old", expiresIn: 900, refresh: "r1")
         let store = TokenStore(keychain: keychain)
         let refreshes = AtomicInt()
         URLProtocolStub.reset { request in
@@ -241,7 +269,7 @@ final class SessionLifecycleTests: XCTestCase {
                 Task {
                     try? await store.save(TokenSnapshot(
                         accessToken: "new", accessExpiresAt: Date().addingTimeInterval(900),
-                        refreshToken: "r2", principalID: UUID(), scopes: ["user"]))
+                        refreshToken: "r2", principalID: id, scopes: ["user"]))
                     sem.signal()
                 }
                 sem.wait()

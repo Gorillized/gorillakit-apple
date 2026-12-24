@@ -39,9 +39,17 @@ public struct AuthConfig: Sendable {
     // config was built by hand.
     public var projectID: UUID?
     // enabledMethods are the project's sign-in methods as auth names
-    // them ("apple", "passkey", "magic_link", "password", "totp"); nil
-    // when not known, which AuthScreen reads as every method.
+    // them ("apple", "google", "github", "x", "claude", "chatgpt",
+    // "passkey", "magic_link", "password", "totp"); nil when not known,
+    // which AuthScreen reads as every method but the four providers.
     public var enabledMethods: [String]?
+    // signInReturnURL is where a provider's web page (GitHub, X,
+    // Claude, ChatGPT) sends the person back: an address in a scheme of
+    // the app's own, such as "divelab://sign-in", which the project
+    // lists among its sign_in_return_urls. The scheme need not be in
+    // the app's Info.plist. Without it, or with an http(s) address,
+    // these ways to sign in are not offered.
+    public var signInReturnURL: URL?
     public var keychainService: String
     public var keychainAccessGroup: String?
     // refreshLeeway is capped at half an access token's lifetime, or a
@@ -63,7 +71,8 @@ public struct AuthConfig: Sendable {
         publishableKey: String? = nil,
         keychainService: String = "com.gorillakit.auth",
         keychainAccessGroup: String? = nil,
-        refreshLeeway: TimeInterval = 60
+        refreshLeeway: TimeInterval = 60,
+        signInReturnURL: URL? = nil
     ) {
         self.baseURL = baseURL
         self.appleServiceID = appleServiceID
@@ -72,6 +81,17 @@ public struct AuthConfig: Sendable {
         self.keychainService = keychainService
         self.keychainAccessGroup = keychainAccessGroup
         self.refreshLeeway = refreshLeeway
+        self.signInReturnURL = signInReturnURL
+    }
+
+    // providerCallback is signInReturnURL with its scheme, when the
+    // web step can come back to it.
+    internal var providerCallback: (url: URL, scheme: String)? {
+        guard let url = signInReturnURL, let scheme = url.scheme?.lowercased(),
+              !["http", "https", "javascript", "data", "file", "blob", "about"].contains(scheme) else {
+            return nil
+        }
+        return (url, scheme)
     }
 
     // projectKeyHeader is the header the publishable key travels in.
@@ -100,7 +120,8 @@ public struct AuthConfig: Sendable {
         publishableKey: String? = nil,
         keychainService: String? = nil,
         keychainAccessGroup: String? = nil,
-        refreshLeeway: TimeInterval = 60
+        refreshLeeway: TimeInterval = 60,
+        signInReturnURL: URL? = nil
     ) throws {
         let doc: ConfigDocument
         do {
@@ -155,7 +176,8 @@ public struct AuthConfig: Sendable {
             publishableKey: key,
             keychainService: service,
             keychainAccessGroup: keychainAccessGroup,
-            refreshLeeway: refreshLeeway
+            refreshLeeway: refreshLeeway,
+            signInReturnURL: signInReturnURL
         )
         self.projectID = project
         self.enabledMethods = auth.enabledMethods
@@ -193,7 +215,8 @@ public struct AuthConfig: Sendable {
         publishableKey: String? = nil,
         keychainService: String? = nil,
         keychainAccessGroup: String? = nil,
-        refreshLeeway: TimeInterval = 60
+        refreshLeeway: TimeInterval = 60,
+        signInReturnURL: URL? = nil
     ) throws -> AuthConfig {
         guard let url = bundle.url(forResource: resource, withExtension: ext) else {
             throw AuthConfigError.resourceNotFound("\(resource).\(ext)")
@@ -209,23 +232,23 @@ public struct AuthConfig: Sendable {
             publishableKey: publishableKey,
             keychainService: keychainService,
             keychainAccessGroup: keychainAccessGroup,
-            refreshLeeway: refreshLeeway
+            refreshLeeway: refreshLeeway,
+            signInReturnURL: signInReturnURL
         )
     }
 
     // enabledFactors are the AuthScreen factors the project's sign-in
-    // methods allow: every factor when the methods are not known.
+    // methods allow. When the methods are not known it is every factor
+    // but GitHub, X, Claude and ChatGPT, which work only in a project
+    // that has set them up.
     public var enabledFactors: Set<FactorKind> {
-        guard let methods = enabledMethods else { return FactorKind.all }
+        guard let methods = enabledMethods else {
+            return FactorKind.all.subtracting(SignInProvider.allCases.map { FactorKind($0) })
+        }
         var out = Set<FactorKind>()
         for m in methods {
-            switch m {
-            case "apple": out.insert(.apple)
-            case "passkey": out.insert(.passkey)
-            case "magic_link": out.insert(.magicLink)
-            case "password": out.insert(.password)
-            default: break // totp is a second step, not a way in
-            }
+            // totp is a second step, not a way in: it reads as none.
+            if let kind = FactorKind(method: m) { out.insert(kind) }
         }
         return out
     }

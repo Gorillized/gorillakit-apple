@@ -130,7 +130,12 @@ public struct SignInMethodsView: View {
                 }
             }
         } icon: {
-            Image(systemName: Self.symbol(for: row.kind))
+            if let provider = SignInProvider(rawValue: row.kind) {
+                ProviderMark(provider)
+                    .frame(width: 20, height: 20)
+            } else {
+                Image(systemName: Self.symbol(for: row.kind))
+            }
         }
         .accessibilityIdentifier("auth.methods.row.\(row.kind)")
         if row.factorID != nil {
@@ -174,6 +179,11 @@ public struct SignInMethodsView: View {
                     Task { await viewModel.addGoogle() }
                 }
             }
+            ForEach(viewModel.addableProviders, id: \.self) { provider in
+                Button(provider.name) {
+                    Task { await viewModel.addProvider(provider) }
+                }
+            }
             if viewModel.canAddPasskey {
                 Button(AuthScreenStrings.methodPasskey, systemImage: Self.symbol(for: "passkey")) {
                     Task { await viewModel.addPasskey() }
@@ -195,6 +205,9 @@ public struct SignInMethodsView: View {
             }
         }
         .accessibilityIdentifier("auth.methods.add")
+        #if os(iOS) || os(macOS)
+        .background(WindowReader(place: viewModel.place).frame(width: 0, height: 0))
+        #endif
     }
 
     private func codeSection(email: String) -> some View {

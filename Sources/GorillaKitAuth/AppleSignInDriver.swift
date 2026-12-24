@@ -166,7 +166,8 @@ private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelega
         }
         return ASPresentationAnchor()
         #elseif os(macOS)
-        return NSApplication.shared.keyWindow ?? ASPresentationAnchor()
+        // Not the sign-in card's own panel: the app's window under it.
+        return SheetAnchor.current ?? ASPresentationAnchor()
         #else
         return ASPresentationAnchor()
         #endif

@@ -512,6 +512,130 @@ public struct ConfirmEmailResponse: Codable, Sendable {
     }
 }
 
+public struct ConnectedAgent: Codable, Sendable {
+    public let agentId: String
+    public let agentVersion: String
+    public let grantedAt: Date
+    public let id: String
+    public let name: String?
+    public let tools: [ConnectedAgentToolsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case agentId = "agent_id"
+        case agentVersion = "agent_version"
+        case grantedAt = "granted_at"
+        case id
+        case name
+        case tools
+    }
+
+    public init(
+        agentId: String,
+        agentVersion: String,
+        grantedAt: Date,
+        id: String,
+        name: String? = nil,
+        tools: [ConnectedAgentToolsItem]
+    ) {
+        self.agentId = agentId
+        self.agentVersion = agentVersion
+        self.grantedAt = grantedAt
+        self.id = id
+        self.name = name
+        self.tools = tools
+    }
+}
+
+public struct ConnectedAgentToolsItem: Codable, Sendable {
+    public let label: String?
+    public let pattern: String
+    public let required: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case pattern
+        case required
+    }
+
+    public init(
+        label: String? = nil,
+        pattern: String,
+        required: Bool? = nil
+    ) {
+        self.label = label
+        self.pattern = pattern
+        self.required = required
+    }
+}
+
+public struct ConnectedAgentsResponse: Codable, Sendable {
+    public let grants: [ConnectedAgentsResponseGrantsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case grants
+    }
+
+    public init(grants: [ConnectedAgentsResponseGrantsItem]) {
+        self.grants = grants
+    }
+}
+
+public struct ConnectedAgentsResponseGrantsItem: Codable, Sendable {
+    public let agentId: String
+    public let agentVersion: String
+    public let grantedAt: Date
+    public let id: String
+    public let name: String?
+    public let tools: [ConnectedAgentsResponseGrantsItemToolsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case agentId = "agent_id"
+        case agentVersion = "agent_version"
+        case grantedAt = "granted_at"
+        case id
+        case name
+        case tools
+    }
+
+    public init(
+        agentId: String,
+        agentVersion: String,
+        grantedAt: Date,
+        id: String,
+        name: String? = nil,
+        tools: [ConnectedAgentsResponseGrantsItemToolsItem]
+    ) {
+        self.agentId = agentId
+        self.agentVersion = agentVersion
+        self.grantedAt = grantedAt
+        self.id = id
+        self.name = name
+        self.tools = tools
+    }
+}
+
+public struct ConnectedAgentsResponseGrantsItemToolsItem: Codable, Sendable {
+    public let label: String?
+    public let pattern: String
+    public let required: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case pattern
+        case required
+    }
+
+    public init(
+        label: String? = nil,
+        pattern: String,
+        required: Bool? = nil
+    ) {
+        self.label = label
+        self.pattern = pattern
+        self.required = required
+    }
+}
+
 public struct CreatePrincipalInput: Codable, Sendable {
     public let agentId: String?
     public let agentVersion: String?
@@ -618,8 +742,220 @@ public struct DeleteOwnPrincipalResponse: Codable, Sendable {
     }
 }
 
+public struct DeviceApproveRequest: Codable, Sendable {
+    public let allow: Bool
+    public let tools: [String]?
+    public let userCode: String
+
+    private enum CodingKeys: String, CodingKey {
+        case allow
+        case tools
+        case userCode = "user_code"
+    }
+
+    public init(
+        allow: Bool,
+        tools: [String]? = nil,
+        userCode: String
+    ) {
+        self.allow = allow
+        self.tools = tools
+        self.userCode = userCode
+    }
+}
+
+public struct DeviceApproveResponse: Codable, Sendable {
+    public let status: String
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+    }
+
+    public init(status: String) {
+        self.status = status
+    }
+}
+
+public struct DeviceLookupRequest: Codable, Sendable {
+    public let userCode: String
+
+    private enum CodingKeys: String, CodingKey {
+        case userCode = "user_code"
+    }
+
+    public init(userCode: String) {
+        self.userCode = userCode
+    }
+}
+
+public struct DevicePollData: Codable, Sendable {
+    public let error: String
+    public let interval: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case error
+        case interval
+    }
+
+    public init(
+        error: String,
+        interval: Int? = nil
+    ) {
+        self.error = error
+        self.interval = interval
+    }
+}
+
+public struct DeviceRequestView: Codable, Sendable {
+    public let agentId: String
+    public let agentVersion: String
+    public let expiresIn: Int
+    public let name: String
+    public let requestedAt: Date
+    public let requestedIp: String?
+    public let tools: [DeviceRequestViewToolsItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case agentId = "agent_id"
+        case agentVersion = "agent_version"
+        case expiresIn = "expires_in"
+        case name
+        case requestedAt = "requested_at"
+        case requestedIp = "requested_ip"
+        case tools
+    }
+
+    public init(
+        agentId: String,
+        agentVersion: String,
+        expiresIn: Int,
+        name: String,
+        requestedAt: Date,
+        requestedIp: String? = nil,
+        tools: [DeviceRequestViewToolsItem]
+    ) {
+        self.agentId = agentId
+        self.agentVersion = agentVersion
+        self.expiresIn = expiresIn
+        self.name = name
+        self.requestedAt = requestedAt
+        self.requestedIp = requestedIp
+        self.tools = tools
+    }
+}
+
+public struct DeviceRequestViewToolsItem: Codable, Sendable {
+    public let label: String?
+    public let pattern: String
+    public let required: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case pattern
+        case required
+    }
+
+    public init(
+        label: String? = nil,
+        pattern: String,
+        required: Bool? = nil
+    ) {
+        self.label = label
+        self.pattern = pattern
+        self.required = required
+    }
+}
+
+public struct DeviceStartRequest: Codable, Sendable {
+    public let agentId: String
+    public let agentVersion: String
+    public let name: String?
+    public let tools: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case agentId = "agent_id"
+        case agentVersion = "agent_version"
+        case name
+        case tools
+    }
+
+    public init(
+        agentId: String,
+        agentVersion: String,
+        name: String? = nil,
+        tools: [String]
+    ) {
+        self.agentId = agentId
+        self.agentVersion = agentVersion
+        self.name = name
+        self.tools = tools
+    }
+}
+
+public struct DeviceStartResponse: Codable, Sendable {
+    public let deviceCode: String
+    public let droppedTools: [String]?
+    public let expiresIn: Int
+    public let interval: Int
+    public let tools: [String]
+    public let userCode: String
+    public let verificationUri: String
+    public let verificationUriComplete: String
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceCode = "device_code"
+        case droppedTools = "dropped_tools"
+        case expiresIn = "expires_in"
+        case interval
+        case tools
+        case userCode = "user_code"
+        case verificationUri = "verification_uri"
+        case verificationUriComplete = "verification_uri_complete"
+    }
+
+    public init(
+        deviceCode: String,
+        droppedTools: [String]? = nil,
+        expiresIn: Int,
+        interval: Int,
+        tools: [String],
+        userCode: String,
+        verificationUri: String,
+        verificationUriComplete: String
+    ) {
+        self.deviceCode = deviceCode
+        self.droppedTools = droppedTools
+        self.expiresIn = expiresIn
+        self.interval = interval
+        self.tools = tools
+        self.userCode = userCode
+        self.verificationUri = verificationUri
+        self.verificationUriComplete = verificationUriComplete
+    }
+}
+
+public struct DeviceTokenRequest: Codable, Sendable {
+    public let deviceCode: String
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceCode = "device_code"
+    }
+
+    public init(deviceCode: String) {
+        self.deviceCode = deviceCode
+    }
+}
+
 public struct EffectiveSettings: Codable, Sendable {
+    public let accentColor: String
+    public let accentColorDark: String
     public let accessTokenTtlSeconds: Int
+    public let agentToolLabels: [String: String]
+    public let agentTools: [String]
+    public let agentToolsRequired: [String]
+    public let agentsEnabled: Bool
+    public let appLogoUrl: String
+    public let appName: String
     public let appleAudiences: [String]
     public let appleKey: String
     public let deletionGraceSeconds: Int
@@ -627,6 +963,7 @@ public struct EffectiveSettings: Codable, Sendable {
     public let emailFromName: String
     public let enabledFactors: [String]
     public let googleClientIds: [String]
+    public let hideGkitCredit: Bool
     public let issuer: String
     public let jwksUrl: String
     public let magicLinkBaseUrl: String
@@ -634,12 +971,25 @@ public struct EffectiveSettings: Codable, Sendable {
     public let passkeyRpId: String
     public let passkeyRpName: String
     public let passwordMinLength: Int
+    public let privacyUrl: String
     public let refreshTokenTtlSeconds: Int
+    public let signInLayout: String
+    public let signInReturnUrls: [String]
+    public let termsUrl: String
+    public let termsVersion: String
     public let totpIssuer: String
     public let uiBaseUrl: String
 
     private enum CodingKeys: String, CodingKey {
+        case accentColor = "accent_color"
+        case accentColorDark = "accent_color_dark"
         case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case agentToolLabels = "agent_tool_labels"
+        case agentTools = "agent_tools"
+        case agentToolsRequired = "agent_tools_required"
+        case agentsEnabled = "agents_enabled"
+        case appLogoUrl = "app_logo_url"
+        case appName = "app_name"
         case appleAudiences = "apple_audiences"
         case appleKey = "apple_key"
         case deletionGraceSeconds = "deletion_grace_seconds"
@@ -647,6 +997,7 @@ public struct EffectiveSettings: Codable, Sendable {
         case emailFromName = "email_from_name"
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
+        case hideGkitCredit = "hide_gkit_credit"
         case issuer
         case jwksUrl = "jwks_url"
         case magicLinkBaseUrl = "magic_link_base_url"
@@ -654,13 +1005,26 @@ public struct EffectiveSettings: Codable, Sendable {
         case passkeyRpId = "passkey_rp_id"
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
+        case privacyUrl = "privacy_url"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case signInLayout = "sign_in_layout"
+        case signInReturnUrls = "sign_in_return_urls"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
         case totpIssuer = "totp_issuer"
         case uiBaseUrl = "ui_base_url"
     }
 
     public init(
+        accentColor: String,
+        accentColorDark: String,
         accessTokenTtlSeconds: Int,
+        agentToolLabels: [String: String],
+        agentTools: [String],
+        agentToolsRequired: [String],
+        agentsEnabled: Bool,
+        appLogoUrl: String,
+        appName: String,
         appleAudiences: [String],
         appleKey: String,
         deletionGraceSeconds: Int,
@@ -668,6 +1032,7 @@ public struct EffectiveSettings: Codable, Sendable {
         emailFromName: String,
         enabledFactors: [String],
         googleClientIds: [String],
+        hideGkitCredit: Bool,
         issuer: String,
         jwksUrl: String,
         magicLinkBaseUrl: String,
@@ -675,11 +1040,24 @@ public struct EffectiveSettings: Codable, Sendable {
         passkeyRpId: String,
         passkeyRpName: String,
         passwordMinLength: Int,
+        privacyUrl: String,
         refreshTokenTtlSeconds: Int,
+        signInLayout: String,
+        signInReturnUrls: [String],
+        termsUrl: String,
+        termsVersion: String,
         totpIssuer: String,
         uiBaseUrl: String
     ) {
+        self.accentColor = accentColor
+        self.accentColorDark = accentColorDark
         self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.agentToolLabels = agentToolLabels
+        self.agentTools = agentTools
+        self.agentToolsRequired = agentToolsRequired
+        self.agentsEnabled = agentsEnabled
+        self.appLogoUrl = appLogoUrl
+        self.appName = appName
         self.appleAudiences = appleAudiences
         self.appleKey = appleKey
         self.deletionGraceSeconds = deletionGraceSeconds
@@ -687,6 +1065,7 @@ public struct EffectiveSettings: Codable, Sendable {
         self.emailFromName = emailFromName
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
+        self.hideGkitCredit = hideGkitCredit
         self.issuer = issuer
         self.jwksUrl = jwksUrl
         self.magicLinkBaseUrl = magicLinkBaseUrl
@@ -694,7 +1073,12 @@ public struct EffectiveSettings: Codable, Sendable {
         self.passkeyRpId = passkeyRpId
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
+        self.privacyUrl = privacyUrl
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.signInLayout = signInLayout
+        self.signInReturnUrls = signInReturnUrls
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
         self.totpIssuer = totpIssuer
         self.uiBaseUrl = uiBaseUrl
     }
@@ -1078,6 +1462,28 @@ public struct ForgotPasswordRequest: Codable, Sendable {
     }
 }
 
+public struct GrantRemovedResponse: Codable, Sendable {
+    public let id: String
+    public let revokedAt: Date
+    public let sessionsRevoked: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case revokedAt = "revoked_at"
+        case sessionsRevoked = "sessions_revoked"
+    }
+
+    public init(
+        id: String,
+        revokedAt: Date,
+        sessionsRevoked: Int
+    ) {
+        self.id = id
+        self.revokedAt = revokedAt
+        self.sessionsRevoked = sessionsRevoked
+    }
+}
+
 public struct ImportPasswordInput: Codable, Sendable {
     public let algorithm: String
     public let hash: String
@@ -1316,6 +1722,24 @@ public struct LinkGoogleRequest: Codable, Sendable {
     }
 }
 
+public struct LinkProviderRequest: Codable, Sendable {
+    public let ticket: String
+    public let verifier: String
+
+    private enum CodingKeys: String, CodingKey {
+        case ticket
+        case verifier
+    }
+
+    public init(
+        ticket: String,
+        verifier: String
+    ) {
+        self.ticket = ticket
+        self.verifier = verifier
+    }
+}
+
 public struct ListPasskeysInput: Codable, Sendable {
     public let principalId: String?
     public let projectId: String?
@@ -1449,21 +1873,25 @@ public struct PasskeyView: Codable, Sendable {
 }
 
 public struct PostMagicLinkRedeemRequest: Codable, Sendable {
+    public let createAccount: Bool?
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
     public let token: String
 
     private enum CodingKeys: String, CodingKey {
+        case createAccount = "create_account"
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
         case token
     }
 
     public init(
+        createAccount: Bool? = nil,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
         token: String
     ) {
+        self.createAccount = createAccount
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
         self.token = token
@@ -1592,12 +2020,14 @@ public struct PostSessionAppleResponse: Codable, Sendable {
 
 public struct PostSessionEmailCodeRequest: Codable, Sendable {
     public let code: String
+    public let createAccount: Bool?
     public let email: String
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
 
     private enum CodingKeys: String, CodingKey {
         case code
+        case createAccount = "create_account"
         case email
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
@@ -1605,11 +2035,13 @@ public struct PostSessionEmailCodeRequest: Codable, Sendable {
 
     public init(
         code: String,
+        createAccount: Bool? = nil,
         email: String,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil
     ) {
         self.code = code
+        self.createAccount = createAccount
         self.email = email
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
@@ -1766,6 +2198,62 @@ public struct PostSessionPasswordResponse: Codable, Sendable {
     }
 }
 
+public struct PostSessionProviderRequest: Codable, Sendable {
+    public let mfaCode: String?
+    public let mfaRecoveryCode: String?
+    public let restore: Bool?
+    public let ticket: String
+    public let verifier: String
+
+    private enum CodingKeys: String, CodingKey {
+        case mfaCode = "mfa_code"
+        case mfaRecoveryCode = "mfa_recovery_code"
+        case restore
+        case ticket
+        case verifier
+    }
+
+    public init(
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
+        restore: Bool? = nil,
+        ticket: String,
+        verifier: String
+    ) {
+        self.mfaCode = mfaCode
+        self.mfaRecoveryCode = mfaRecoveryCode
+        self.restore = restore
+        self.ticket = ticket
+        self.verifier = verifier
+    }
+}
+
+public struct PostSessionProviderResponse: Codable, Sendable {
+    public let accessToken: String
+    public let expiresIn: Int
+    public let principalId: UUID
+    public let refreshToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case expiresIn = "expires_in"
+        case principalId = "principal_id"
+        case refreshToken = "refresh_token"
+    }
+
+    public init(
+        accessToken: String,
+        expiresIn: Int,
+        principalId: UUID,
+        refreshToken: String
+    ) {
+        self.accessToken = accessToken
+        self.expiresIn = expiresIn
+        self.principalId = principalId
+        self.refreshToken = refreshToken
+    }
+}
+
 public struct PostSessionRefreshRequest: Codable, Sendable {
     public let refreshToken: String
 
@@ -1838,6 +2326,58 @@ public struct PostSessionRevokeResponse: Codable, Sendable {
     }
 }
 
+public struct PostSessionTermsRequest: Codable, Sendable {
+    public let ticket: String
+    public let version: String
+
+    private enum CodingKeys: String, CodingKey {
+        case ticket
+        case version
+    }
+
+    public init(
+        ticket: String,
+        version: String
+    ) {
+        self.ticket = ticket
+        self.version = version
+    }
+}
+
+public struct PostSessionTermsResponse: Codable, Sendable {
+    public let accessToken: String
+    public let created: Bool?
+    public let expiresIn: Int
+    public let principalId: UUID
+    public let redirectTo: String?
+    public let refreshToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case created
+        case expiresIn = "expires_in"
+        case principalId = "principal_id"
+        case redirectTo = "redirect_to"
+        case refreshToken = "refresh_token"
+    }
+
+    public init(
+        accessToken: String,
+        created: Bool? = nil,
+        expiresIn: Int,
+        principalId: UUID,
+        redirectTo: String? = nil,
+        refreshToken: String
+    ) {
+        self.accessToken = accessToken
+        self.created = created
+        self.expiresIn = expiresIn
+        self.principalId = principalId
+        self.redirectTo = redirectTo
+        self.refreshToken = refreshToken
+    }
+}
+
 public struct PostSessionWebAuthnResponse: Codable, Sendable {
     public let accessToken: String
     public let expiresIn: Int
@@ -1865,6 +2405,18 @@ public struct PostSessionWebAuthnResponse: Codable, Sendable {
         self.factorId = factorId
         self.principalId = principalId
         self.refreshToken = refreshToken
+    }
+}
+
+public struct PostTermsRequest: Codable, Sendable {
+    public let version: String
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+    }
+
+    public init(version: String) {
+        self.version = version
     }
 }
 
@@ -2075,29 +2627,41 @@ public struct ProjectSettingsOutput: Codable, Sendable {
     public let effective: ProjectSettingsOutputEffective
     public let projectId: String
     public let settings: ProjectSettingsOutputSettings
+    public let signInProviders: [ProjectSettingsOutputSignInProvidersItem]
 
     private enum CodingKeys: String, CodingKey {
         case changed
         case effective
         case projectId = "project_id"
         case settings
+        case signInProviders = "sign_in_providers"
     }
 
     public init(
         changed: [String]? = nil,
         effective: ProjectSettingsOutputEffective,
         projectId: String,
-        settings: ProjectSettingsOutputSettings
+        settings: ProjectSettingsOutputSettings,
+        signInProviders: [ProjectSettingsOutputSignInProvidersItem]
     ) {
         self.changed = changed
         self.effective = effective
         self.projectId = projectId
         self.settings = settings
+        self.signInProviders = signInProviders
     }
 }
 
 public struct ProjectSettingsOutputEffective: Codable, Sendable {
+    public let accentColor: String
+    public let accentColorDark: String
     public let accessTokenTtlSeconds: Int
+    public let agentToolLabels: [String: String]
+    public let agentTools: [String]
+    public let agentToolsRequired: [String]
+    public let agentsEnabled: Bool
+    public let appLogoUrl: String
+    public let appName: String
     public let appleAudiences: [String]
     public let appleKey: String
     public let deletionGraceSeconds: Int
@@ -2105,6 +2669,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
     public let emailFromName: String
     public let enabledFactors: [String]
     public let googleClientIds: [String]
+    public let hideGkitCredit: Bool
     public let issuer: String
     public let jwksUrl: String
     public let magicLinkBaseUrl: String
@@ -2112,12 +2677,25 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
     public let passkeyRpId: String
     public let passkeyRpName: String
     public let passwordMinLength: Int
+    public let privacyUrl: String
     public let refreshTokenTtlSeconds: Int
+    public let signInLayout: String
+    public let signInReturnUrls: [String]
+    public let termsUrl: String
+    public let termsVersion: String
     public let totpIssuer: String
     public let uiBaseUrl: String
 
     private enum CodingKeys: String, CodingKey {
+        case accentColor = "accent_color"
+        case accentColorDark = "accent_color_dark"
         case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case agentToolLabels = "agent_tool_labels"
+        case agentTools = "agent_tools"
+        case agentToolsRequired = "agent_tools_required"
+        case agentsEnabled = "agents_enabled"
+        case appLogoUrl = "app_logo_url"
+        case appName = "app_name"
         case appleAudiences = "apple_audiences"
         case appleKey = "apple_key"
         case deletionGraceSeconds = "deletion_grace_seconds"
@@ -2125,6 +2703,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         case emailFromName = "email_from_name"
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
+        case hideGkitCredit = "hide_gkit_credit"
         case issuer
         case jwksUrl = "jwks_url"
         case magicLinkBaseUrl = "magic_link_base_url"
@@ -2132,13 +2711,26 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         case passkeyRpId = "passkey_rp_id"
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
+        case privacyUrl = "privacy_url"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case signInLayout = "sign_in_layout"
+        case signInReturnUrls = "sign_in_return_urls"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
         case totpIssuer = "totp_issuer"
         case uiBaseUrl = "ui_base_url"
     }
 
     public init(
+        accentColor: String,
+        accentColorDark: String,
         accessTokenTtlSeconds: Int,
+        agentToolLabels: [String: String],
+        agentTools: [String],
+        agentToolsRequired: [String],
+        agentsEnabled: Bool,
+        appLogoUrl: String,
+        appName: String,
         appleAudiences: [String],
         appleKey: String,
         deletionGraceSeconds: Int,
@@ -2146,6 +2738,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         emailFromName: String,
         enabledFactors: [String],
         googleClientIds: [String],
+        hideGkitCredit: Bool,
         issuer: String,
         jwksUrl: String,
         magicLinkBaseUrl: String,
@@ -2153,11 +2746,24 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         passkeyRpId: String,
         passkeyRpName: String,
         passwordMinLength: Int,
+        privacyUrl: String,
         refreshTokenTtlSeconds: Int,
+        signInLayout: String,
+        signInReturnUrls: [String],
+        termsUrl: String,
+        termsVersion: String,
         totpIssuer: String,
         uiBaseUrl: String
     ) {
+        self.accentColor = accentColor
+        self.accentColorDark = accentColorDark
         self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.agentToolLabels = agentToolLabels
+        self.agentTools = agentTools
+        self.agentToolsRequired = agentToolsRequired
+        self.agentsEnabled = agentsEnabled
+        self.appLogoUrl = appLogoUrl
+        self.appName = appName
         self.appleAudiences = appleAudiences
         self.appleKey = appleKey
         self.deletionGraceSeconds = deletionGraceSeconds
@@ -2165,6 +2771,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         self.emailFromName = emailFromName
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
+        self.hideGkitCredit = hideGkitCredit
         self.issuer = issuer
         self.jwksUrl = jwksUrl
         self.magicLinkBaseUrl = magicLinkBaseUrl
@@ -2172,157 +2779,382 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         self.passkeyRpId = passkeyRpId
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
+        self.privacyUrl = privacyUrl
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.signInLayout = signInLayout
+        self.signInReturnUrls = signInReturnUrls
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
         self.totpIssuer = totpIssuer
         self.uiBaseUrl = uiBaseUrl
     }
 }
 
 public struct ProjectSettingsOutputSettings: Codable, Sendable {
+    public let accentColor: String?
+    public let accentColorDark: String?
     public let accessTokenTtlSeconds: Int?
+    public let agentToolLabels: [String: String]?
+    public let agentTools: [String]?
+    public let agentToolsRequired: [String]?
+    public let agentsEnabled: Bool?
+    public let appLogoUrl: String?
+    public let appName: String?
     public let appleAudiences: [String]?
     public let deletionGraceSeconds: Int?
     public let emailFromAddress: String?
     public let emailFromName: String?
     public let enabledFactors: [String]?
     public let googleClientIds: [String]?
+    public let hideGkitCredit: Bool?
     public let magicLinkBaseUrl: String?
     public let passkeyOrigins: [String]?
     public let passkeyRpId: String?
     public let passkeyRpName: String?
     public let passwordMinLength: Int?
+    public let privacyUrl: String?
     public let refreshTokenTtlSeconds: Int?
+    public let signInLayout: String?
+    public let signInReturnUrls: [String]?
+    public let termsUrl: String?
+    public let termsVersion: String?
     public let totpIssuer: String?
     public let uiBaseUrl: String?
 
     private enum CodingKeys: String, CodingKey {
+        case accentColor = "accent_color"
+        case accentColorDark = "accent_color_dark"
         case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case agentToolLabels = "agent_tool_labels"
+        case agentTools = "agent_tools"
+        case agentToolsRequired = "agent_tools_required"
+        case agentsEnabled = "agents_enabled"
+        case appLogoUrl = "app_logo_url"
+        case appName = "app_name"
         case appleAudiences = "apple_audiences"
         case deletionGraceSeconds = "deletion_grace_seconds"
         case emailFromAddress = "email_from_address"
         case emailFromName = "email_from_name"
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
+        case hideGkitCredit = "hide_gkit_credit"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
+        case privacyUrl = "privacy_url"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case signInLayout = "sign_in_layout"
+        case signInReturnUrls = "sign_in_return_urls"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
         case totpIssuer = "totp_issuer"
         case uiBaseUrl = "ui_base_url"
     }
 
     public init(
+        accentColor: String? = nil,
+        accentColorDark: String? = nil,
         accessTokenTtlSeconds: Int? = nil,
+        agentToolLabels: [String: String]? = nil,
+        agentTools: [String]? = nil,
+        agentToolsRequired: [String]? = nil,
+        agentsEnabled: Bool? = nil,
+        appLogoUrl: String? = nil,
+        appName: String? = nil,
         appleAudiences: [String]? = nil,
         deletionGraceSeconds: Int? = nil,
         emailFromAddress: String? = nil,
         emailFromName: String? = nil,
         enabledFactors: [String]? = nil,
         googleClientIds: [String]? = nil,
+        hideGkitCredit: Bool? = nil,
         magicLinkBaseUrl: String? = nil,
         passkeyOrigins: [String]? = nil,
         passkeyRpId: String? = nil,
         passkeyRpName: String? = nil,
         passwordMinLength: Int? = nil,
+        privacyUrl: String? = nil,
         refreshTokenTtlSeconds: Int? = nil,
+        signInLayout: String? = nil,
+        signInReturnUrls: [String]? = nil,
+        termsUrl: String? = nil,
+        termsVersion: String? = nil,
         totpIssuer: String? = nil,
         uiBaseUrl: String? = nil
     ) {
+        self.accentColor = accentColor
+        self.accentColorDark = accentColorDark
         self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.agentToolLabels = agentToolLabels
+        self.agentTools = agentTools
+        self.agentToolsRequired = agentToolsRequired
+        self.agentsEnabled = agentsEnabled
+        self.appLogoUrl = appLogoUrl
+        self.appName = appName
         self.appleAudiences = appleAudiences
         self.deletionGraceSeconds = deletionGraceSeconds
         self.emailFromAddress = emailFromAddress
         self.emailFromName = emailFromName
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
+        self.hideGkitCredit = hideGkitCredit
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
+        self.privacyUrl = privacyUrl
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.signInLayout = signInLayout
+        self.signInReturnUrls = signInReturnUrls
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
         self.totpIssuer = totpIssuer
         self.uiBaseUrl = uiBaseUrl
     }
 }
 
+public struct ProjectSettingsOutputSignInProvidersItem: Codable, Sendable {
+    public let callbackUrl: String
+    public let clientId: String
+    public let provider: String
+    public let secretSet: Bool
+    public let setAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case callbackUrl = "callback_url"
+        case clientId = "client_id"
+        case provider
+        case secretSet = "secret_set"
+        case setAt = "set_at"
+    }
+
+    public init(
+        callbackUrl: String,
+        clientId: String,
+        provider: String,
+        secretSet: Bool,
+        setAt: Date? = nil
+    ) {
+        self.callbackUrl = callbackUrl
+        self.clientId = clientId
+        self.provider = provider
+        self.secretSet = secretSet
+        self.setAt = setAt
+    }
+}
+
 public struct ProjectSettingsSetInput: Codable, Sendable {
+    public let accentColor: String?
+    public let accentColorDark: String?
     public let accessTokenTtlSeconds: Int?
+    public let agentToolLabels: [String: String]?
+    public let agentTools: [String]?
+    public let agentToolsRequired: [String]?
+    public let agentsEnabled: Bool?
+    public let appLogoUrl: String?
+    public let appName: String?
     public let appleAudiences: [String]?
     public let deletionGraceSeconds: Int?
     public let emailFromAddress: String?
     public let emailFromName: String?
     public let enabledFactors: [String]?
     public let googleClientIds: [String]?
+    public let hideGkitCredit: Bool?
     public let magicLinkBaseUrl: String?
     public let passkeyOrigins: [String]?
     public let passkeyRpId: String?
     public let passkeyRpName: String?
     public let passwordMinLength: Int?
+    public let privacyUrl: String?
     public let projectId: String?
     public let refreshTokenTtlSeconds: Int?
+    public let signInLayout: String?
+    public let signInReturnUrls: [String]?
+    public let termsUrl: String?
+    public let termsVersion: String?
     public let totpIssuer: String?
     public let uiBaseUrl: String?
     public let unset: [String]?
 
     private enum CodingKeys: String, CodingKey {
+        case accentColor = "accent_color"
+        case accentColorDark = "accent_color_dark"
         case accessTokenTtlSeconds = "access_token_ttl_seconds"
+        case agentToolLabels = "agent_tool_labels"
+        case agentTools = "agent_tools"
+        case agentToolsRequired = "agent_tools_required"
+        case agentsEnabled = "agents_enabled"
+        case appLogoUrl = "app_logo_url"
+        case appName = "app_name"
         case appleAudiences = "apple_audiences"
         case deletionGraceSeconds = "deletion_grace_seconds"
         case emailFromAddress = "email_from_address"
         case emailFromName = "email_from_name"
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
+        case hideGkitCredit = "hide_gkit_credit"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
+        case privacyUrl = "privacy_url"
         case projectId = "project_id"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case signInLayout = "sign_in_layout"
+        case signInReturnUrls = "sign_in_return_urls"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
         case totpIssuer = "totp_issuer"
         case uiBaseUrl = "ui_base_url"
         case unset
     }
 
     public init(
+        accentColor: String? = nil,
+        accentColorDark: String? = nil,
         accessTokenTtlSeconds: Int? = nil,
+        agentToolLabels: [String: String]? = nil,
+        agentTools: [String]? = nil,
+        agentToolsRequired: [String]? = nil,
+        agentsEnabled: Bool? = nil,
+        appLogoUrl: String? = nil,
+        appName: String? = nil,
         appleAudiences: [String]? = nil,
         deletionGraceSeconds: Int? = nil,
         emailFromAddress: String? = nil,
         emailFromName: String? = nil,
         enabledFactors: [String]? = nil,
         googleClientIds: [String]? = nil,
+        hideGkitCredit: Bool? = nil,
         magicLinkBaseUrl: String? = nil,
         passkeyOrigins: [String]? = nil,
         passkeyRpId: String? = nil,
         passkeyRpName: String? = nil,
         passwordMinLength: Int? = nil,
+        privacyUrl: String? = nil,
         projectId: String? = nil,
         refreshTokenTtlSeconds: Int? = nil,
+        signInLayout: String? = nil,
+        signInReturnUrls: [String]? = nil,
+        termsUrl: String? = nil,
+        termsVersion: String? = nil,
         totpIssuer: String? = nil,
         uiBaseUrl: String? = nil,
         unset: [String]? = nil
     ) {
+        self.accentColor = accentColor
+        self.accentColorDark = accentColorDark
         self.accessTokenTtlSeconds = accessTokenTtlSeconds
+        self.agentToolLabels = agentToolLabels
+        self.agentTools = agentTools
+        self.agentToolsRequired = agentToolsRequired
+        self.agentsEnabled = agentsEnabled
+        self.appLogoUrl = appLogoUrl
+        self.appName = appName
         self.appleAudiences = appleAudiences
         self.deletionGraceSeconds = deletionGraceSeconds
         self.emailFromAddress = emailFromAddress
         self.emailFromName = emailFromName
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
+        self.hideGkitCredit = hideGkitCredit
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
+        self.privacyUrl = privacyUrl
         self.projectId = projectId
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.signInLayout = signInLayout
+        self.signInReturnUrls = signInReturnUrls
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
         self.totpIssuer = totpIssuer
         self.uiBaseUrl = uiBaseUrl
         self.unset = unset
+    }
+}
+
+public struct ProjectSignInProviderClearInput: Codable, Sendable {
+    public let projectId: String?
+    public let provider: String
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+        case provider
+    }
+
+    public init(
+        projectId: String? = nil,
+        provider: String
+    ) {
+        self.projectId = projectId
+        self.provider = provider
+    }
+}
+
+public struct ProjectSignInProviderOutput: Codable, Sendable {
+    public let callbackUrl: String
+    public let clientId: String
+    public let projectId: String
+    public let provider: String
+    public let secretSet: Bool
+    public let setAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case callbackUrl = "callback_url"
+        case clientId = "client_id"
+        case projectId = "project_id"
+        case provider
+        case secretSet = "secret_set"
+        case setAt = "set_at"
+    }
+
+    public init(
+        callbackUrl: String,
+        clientId: String,
+        projectId: String,
+        provider: String,
+        secretSet: Bool,
+        setAt: Date? = nil
+    ) {
+        self.callbackUrl = callbackUrl
+        self.clientId = clientId
+        self.projectId = projectId
+        self.provider = provider
+        self.secretSet = secretSet
+        self.setAt = setAt
+    }
+}
+
+public struct ProjectSignInProviderSetInput: Codable, Sendable {
+    public let clientId: String
+    public let clientSecret: String
+    public let projectId: String?
+    public let provider: String
+
+    private enum CodingKeys: String, CodingKey {
+        case clientId = "client_id"
+        case clientSecret = "client_secret"
+        case projectId = "project_id"
+        case provider
+    }
+
+    public init(
+        clientId: String,
+        clientSecret: String,
+        projectId: String? = nil,
+        provider: String
+    ) {
+        self.clientId = clientId
+        self.clientSecret = clientSecret
+        self.projectId = projectId
+        self.provider = provider
     }
 }
 
@@ -2577,6 +3409,46 @@ public struct ProjectWebhookTestInput: Codable, Sendable {
 
     public init(projectId: String? = nil) {
         self.projectId = projectId
+    }
+}
+
+public struct ProviderStartRequest: Codable, Sendable {
+    public let codeChallenge: String
+    public let purpose: String
+    public let returnTo: String
+
+    private enum CodingKeys: String, CodingKey {
+        case codeChallenge = "code_challenge"
+        case purpose
+        case returnTo = "return_to"
+    }
+
+    public init(
+        codeChallenge: String,
+        purpose: String,
+        returnTo: String
+    ) {
+        self.codeChallenge = codeChallenge
+        self.purpose = purpose
+        self.returnTo = returnTo
+    }
+}
+
+public struct ProviderStartResponse: Codable, Sendable {
+    public let authorizeUrl: String
+    public let expiresIn: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case authorizeUrl = "authorize_url"
+        case expiresIn = "expires_in"
+    }
+
+    public init(
+        authorizeUrl: String,
+        expiresIn: Int
+    ) {
+        self.authorizeUrl = authorizeUrl
+        self.expiresIn = expiresIn
     }
 }
 
@@ -3182,6 +4054,40 @@ public struct SetPasswordResponse: Codable, Sendable {
     }
 }
 
+public struct SignInLookWire: Codable, Sendable {
+    public let accent: String?
+    public let accentDark: String?
+    public let appName: String?
+    public let hideCredit: Bool?
+    public let layout: String?
+    public let logoUrl: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case accent
+        case accentDark = "accent_dark"
+        case appName = "app_name"
+        case hideCredit = "hide_credit"
+        case layout
+        case logoUrl = "logo_url"
+    }
+
+    public init(
+        accent: String? = nil,
+        accentDark: String? = nil,
+        appName: String? = nil,
+        hideCredit: Bool? = nil,
+        layout: String? = nil,
+        logoUrl: String? = nil
+    ) {
+        self.accent = accent
+        self.accentDark = accentDark
+        self.appName = appName
+        self.hideCredit = hideCredit
+        self.layout = layout
+        self.logoUrl = logoUrl
+    }
+}
+
 public struct SignInMethod: Codable, Sendable {
     public let createdAt: Date?
     public let email: String?
@@ -3259,6 +4165,194 @@ public struct SignInMethodsResponseMethodsItem: Codable, Sendable {
         self.kind = kind
         self.lastUsedAt = lastUsedAt
         self.verified = verified
+    }
+}
+
+public struct SignInOptionsResponse: Codable, Sendable {
+    public let agentConnectUrl: String?
+    public let agentDocUrl: String?
+    public let googleClientIds: [String]
+    public let look: SignInOptionsResponseLook?
+    public let methods: [String]
+    public let privacyUrl: String?
+    public let termsUrl: String?
+    public let termsVersion: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case agentConnectUrl = "agent_connect_url"
+        case agentDocUrl = "agent_doc_url"
+        case googleClientIds = "google_client_ids"
+        case look
+        case methods
+        case privacyUrl = "privacy_url"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
+    }
+
+    public init(
+        agentConnectUrl: String? = nil,
+        agentDocUrl: String? = nil,
+        googleClientIds: [String],
+        look: SignInOptionsResponseLook? = nil,
+        methods: [String],
+        privacyUrl: String? = nil,
+        termsUrl: String? = nil,
+        termsVersion: String? = nil
+    ) {
+        self.agentConnectUrl = agentConnectUrl
+        self.agentDocUrl = agentDocUrl
+        self.googleClientIds = googleClientIds
+        self.look = look
+        self.methods = methods
+        self.privacyUrl = privacyUrl
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
+    }
+}
+
+public struct SignInOptionsResponseLook: Codable, Sendable {
+    public let accent: String?
+    public let accentDark: String?
+    public let appName: String?
+    public let hideCredit: Bool?
+    public let layout: String?
+    public let logoUrl: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case accent
+        case accentDark = "accent_dark"
+        case appName = "app_name"
+        case hideCredit = "hide_credit"
+        case layout
+        case logoUrl = "logo_url"
+    }
+
+    public init(
+        accent: String? = nil,
+        accentDark: String? = nil,
+        appName: String? = nil,
+        hideCredit: Bool? = nil,
+        layout: String? = nil,
+        logoUrl: String? = nil
+    ) {
+        self.accent = accent
+        self.accentDark = accentDark
+        self.appName = appName
+        self.hideCredit = hideCredit
+        self.layout = layout
+        self.logoUrl = logoUrl
+    }
+}
+
+public struct TermsRequiredData: Codable, Sendable {
+    public let expiresIn: Int
+    public let newAccount: Bool
+    public let privacyUrl: String?
+    public let termsTicket: String
+    public let termsUrl: String
+    public let termsVersion: String
+
+    private enum CodingKeys: String, CodingKey {
+        case expiresIn = "expires_in"
+        case newAccount = "new_account"
+        case privacyUrl = "privacy_url"
+        case termsTicket = "terms_ticket"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
+    }
+
+    public init(
+        expiresIn: Int,
+        newAccount: Bool,
+        privacyUrl: String? = nil,
+        termsTicket: String,
+        termsUrl: String,
+        termsVersion: String
+    ) {
+        self.expiresIn = expiresIn
+        self.newAccount = newAccount
+        self.privacyUrl = privacyUrl
+        self.termsTicket = termsTicket
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
+    }
+}
+
+public struct TermsStatusResponse: Codable, Sendable {
+    public let agreedAt: Date?
+    public let agreedVersion: String?
+    public let privacyUrl: String?
+    public let required: Bool
+    public let termsUrl: String?
+    public let termsVersion: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case agreedAt = "agreed_at"
+        case agreedVersion = "agreed_version"
+        case privacyUrl = "privacy_url"
+        case required
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
+    }
+
+    public init(
+        agreedAt: Date? = nil,
+        agreedVersion: String? = nil,
+        privacyUrl: String? = nil,
+        required: Bool,
+        termsUrl: String? = nil,
+        termsVersion: String? = nil
+    ) {
+        self.agreedAt = agreedAt
+        self.agreedVersion = agreedVersion
+        self.privacyUrl = privacyUrl
+        self.required = required
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
+    }
+}
+
+public struct TermsVersionData: Codable, Sendable {
+    public let privacyUrl: String?
+    public let termsUrl: String?
+    public let termsVersion: String
+
+    private enum CodingKeys: String, CodingKey {
+        case privacyUrl = "privacy_url"
+        case termsUrl = "terms_url"
+        case termsVersion = "terms_version"
+    }
+
+    public init(
+        privacyUrl: String? = nil,
+        termsUrl: String? = nil,
+        termsVersion: String
+    ) {
+        self.privacyUrl = privacyUrl
+        self.termsUrl = termsUrl
+        self.termsVersion = termsVersion
+    }
+}
+
+public struct ToolView: Codable, Sendable {
+    public let label: String?
+    public let pattern: String
+    public let required: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case pattern
+        case required
+    }
+
+    public init(
+        label: String? = nil,
+        pattern: String,
+        required: Bool? = nil
+    ) {
+        self.label = label
+        self.pattern = pattern
+        self.required = required
     }
 }
 

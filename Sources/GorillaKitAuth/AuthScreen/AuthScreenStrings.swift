@@ -14,56 +14,203 @@ import Foundation
 //      hard-coded English copy, so localisation changes do not break
 //      view tests.
 internal enum AuthScreenStrings {
+    // The two first views
     static let signInTitle = localized("auth.signIn.title", "Sign in")
-    static let signUpTitle = localized("auth.signUp.title", "Create account")
-    static let mfaEnrolTitle = localized("auth.mfaEnrol.title", "Set up two-factor")
-    static let recoveryTitle = localized("auth.recovery.title", "Recover access")
-
-    static let appleButton = localized("auth.factor.apple.button", "Sign in with Apple")
-    static let passkeyButton = localized("auth.factor.passkey.button", "Sign in with passkey")
-
-    static let magicLinkSectionTitle = localized("auth.factor.magicLink.section", "Email magic link")
-    static let magicLinkButton = localized("auth.factor.magicLink.button", "Send magic link")
-    static let magicLinkSentHeadline = localized("auth.magicLinkSent.headline", "Check your email")
-    static let magicLinkSentBody = localized(
-        "auth.magicLinkSent.body",
-        "We sent a sign-in link to %@. Tap the link in the email to continue."
-    )
-    static let useAnotherMethod = localized("auth.useAnotherMethod", "Use another method")
-
-    static let passwordSectionTitle = localized("auth.factor.password.section", "Email & password")
-    static let emailPlaceholder = localized("auth.placeholder.email", "you@example.com")
-    static let passwordPlaceholder = localized("auth.placeholder.password", "Password")
+    static let signUpTitle = localized("auth.signUp.title", "Sign up")
+    static let signUpSub = localized("auth.signUp.sub", "Create your account")
+    static let rowApple = localized("auth.row.apple", "Apple")
+    static let rowGoogle = localized("auth.row.google", "Google")
+    static let providerGitHub = localized("auth.provider.github", "GitHub")
+    static let providerX = localized("auth.provider.x", "X")
+    static let providerClaude = localized("auth.provider.claude", "Claude")
+    static let providerChatGPT = localized("auth.provider.chatgpt", "ChatGPT")
+    static let rowPasskey = localized("auth.row.passkey", "Passkey")
+    static let rowSignInWith = localized("auth.row.signInWith", "Sign in with %@")
+    static let fieldEmail = localized("auth.field.email", "Email")
+    static let fieldPassword = localized("auth.field.password", "Password")
+    static let continueButton = localized("auth.continue", "Continue")
     static let passwordButton = localized("auth.factor.password.button", "Sign in")
+    static let emailCodeInstead = localized("auth.emailCodeInstead", "Email me a code instead")
+    static let footerNoAccount = localized("auth.footer.noAccount", "No account?")
+    static let footerHaveAccount = localized("auth.footer.haveAccount", "Have an account?")
+    static let footerSignIn = localized("auth.footer.signIn", "Sign in")
+    static let noMethods = localized("auth.noMethods", "There is no way to sign in here yet.")
+    static let loadingOptions = localized("auth.loadingOptions", "Loading")
+    static let working = localized("auth.working", "Working")
+    static let close = localized("auth.close", "Close")
+    static let creditPoweredBy = localized("auth.credit.poweredBy", "Powered by")
+    static let creditLabel = localized("auth.credit.label", "Powered by gkit")
+    static let back = localized("auth.back", "Back")
 
-    static let mfaPromptTitle = localized("auth.mfa.title", "Two-factor required")
+    // The first screen of the circles layout, where signing in and
+    // signing up are one, and its email and password steps
+    static let firstTitle = localized("auth.first.title", "Sign in to %@")
+    static let firstSub = localized("auth.first.sub", "New here? This creates your account")
+    static let wayEmail = localized("auth.way.email", "Email")
+    static let wayEmailAccessibility = localized("auth.way.email.a11y", "Continue with email")
+    static let wayPasskeyAccessibility = localized("auth.way.passkey.a11y", "Sign in with a passkey")
+    static let lastUsed = localized("auth.lastUsed", "Last used")
+    static let lastUsedAccessibility = localized("auth.lastUsed.a11y", "%@, last used")
+    static let passwordTitle = localized("auth.password.title", "Your password")
+    static let passwordTitleClassic = localized("auth.password.titleClassic", "Enter your password")
+    static let change = localized("auth.change", "Change")
+    static let signedInTitle = localized("auth.signedIn.title", "You\u{2019}re signed in")
+
+    // The classic layout's first views
+    static let or = localized("auth.or", "or")
+    static let continueWith = localized("auth.continueWith", "Continue with %@")
+    static let continueWithPasskey = localized("auth.continueWith.passkey", "Continue with a passkey")
+    static let connectAgentButton = localized("auth.connectAgent", "Connect an AI agent")
+    static let newTo = localized("auth.footer.newTo", "New to %@?")
+    static let createAccountLink = localized("auth.footer.createAccount", "Create an account")
+    static let welcomeTo = localized("auth.signUp.welcomeTo", "Welcome to %@")
+    static let createAccountButton = localized("auth.signUp.button", "Create account")
+
+    // The terms tick box and step
+    static let termsAgreeBoth = localized("auth.terms.agreeBoth", "I agree to the %1$@ and the %2$@")
+    static let termsAgreeOne = localized("auth.terms.agreeOne", "I agree to the %@")
+    static let termsOfUse = localized("auth.terms.termsOfUse", "Terms of Use")
+    static let privacyPolicy = localized("auth.terms.privacyPolicy", "Privacy Policy")
+    static let termsTicked = localized("auth.terms.ticked", "Ticked")
+    static let termsNotTicked = localized("auth.terms.notTicked", "Not ticked")
+    static let termsNewTitle = localized("auth.terms.new.title", "One last step")
+    static let termsNewSub = localized("auth.terms.new.sub", "Agree to the terms to create your account")
+    static let termsUpdatedTitle = localized("auth.terms.updated.title", "Updated terms")
+    static let termsUpdatedSub = localized("auth.terms.updated.sub", "The terms have changed since you last agreed")
+    static let termsUpdatedSubNamed = localized("auth.terms.updated.subNamed", "Agree to keep using %@")
+    static let termsAgreeButton = localized("auth.terms.agreeButton", "Agree and continue")
+    static let termsSignOut = localized("auth.terms.signOut", "Sign out")
+    static let termsChanged = localized("auth.terms.changed", "The terms have changed. Read them, then agree again.")
+    static let termsTimedOut = localized("auth.terms.timedOut", "This step took too long. Sign in again.")
+    static let termsStartAgain = localized("auth.terms.startAgain", "Start again")
+    static let termsNeeded = localized("auth.terms.needed", "Agree to the terms to continue.")
+
+    // The emailed code
+    static let codeTitle = localized("auth.code.title", "Check your email")
+    static let codeTitleShort = localized("auth.code.titleShort", "Enter the code")
+    static let codeSentTo = localized("auth.code.sentTo", "Sent to %@")
+    static let codeNewSentTo = localized("auth.code.newSentTo", "New code sent to %@")
+    static let codeSentToLong = localized("auth.code.sentToLong", "We sent a code to %@")
+    static let codeNewSentToLong = localized("auth.code.newSentToLong", "We sent a new code to %@")
+    static let codeLabel = localized("auth.code.label", "Code")
+    static let codeField = localized("auth.code.field", "Six-digit code")
+    static let codeResend = localized("auth.code.resend", "Send a new code")
+    static let codeChecking = localized("auth.code.checking", "Checking")
+    static let codeSending = localized("auth.code.sending", "Sending")
+    static let codeWrong = localized("auth.code.wrong", "That code isn\u{2019}t right")
+    static let codeExpiredTitle = localized("auth.code.expired.title", "Code expired")
+    static let codeExpiredSub = localized("auth.code.expired.sub", "Codes work for 15 minutes. Send a new one to %@")
+    static let codeDigits = localized("auth.code.digits", "%d of 6 digits entered")
+    // The code was right, and its address has no account
+    static let noAccountTitle = localized("auth.noAccount.title", "No account yet")
+    static let noAccountSub = localized("auth.noAccount.sub", "There\u{2019}s no account for %@. Create one?")
+    static let useAnotherEmail = localized("auth.noAccount.anotherEmail", "Use another email")
+    static let useAnotherMethod = localized("auth.useAnotherMethod", "Use another way")
+
+    // The authenticator code
+    static let mfaPromptTitle = localized("auth.mfa.title", "Two-step sign-in")
     static let mfaPromptBody = localized("auth.mfa.body",
-        "Enter the 6-digit code from your authenticator app to continue.")
-    static let mfaCodePlaceholder = localized("auth.mfa.codePlaceholder", "123456")
-    static let mfaVerifyButton = localized("auth.mfa.verify", "Verify")
+        "Enter the six-digit code from your authenticator app")
+    static let mfaPromptPasskeyBody = localized("auth.mfa.passkeyBody",
+        "Enter the six-digit code from your authenticator app, then use your passkey again")
+    static let mfaCodeField = localized("auth.mfa.codeField", "Authenticator code")
 
-    static let mfaEnrolHeadline = localized("auth.mfaEnrol.headline",
-        "Scan with your authenticator app")
+    static let mfaEnrolTitle = localized("auth.mfaEnrol.title", "Set up two-step sign-in")
     static let mfaEnrolBody = localized("auth.mfaEnrol.body",
-        "Or enter this code into your app, then enter the 6-digit verification code below.")
-    static let mfaEnrolFinishButton = localized("auth.mfaEnrol.finish", "Verify and enable")
-    static let mfaQrAccessibility = localized("auth.mfaEnrol.qrA11y", "TOTP enrolment QR code")
+        "Scan this with your authenticator app, or type the key into it. Then enter the six-digit code it shows.")
+    static let mfaEnrolKey = localized("auth.mfaEnrol.key", "Key")
+    static let mfaEnrolFinishButton = localized("auth.mfaEnrol.finish", "Verify and turn on")
+    static let mfaQrAccessibility = localized("auth.mfaEnrol.qrA11y", "QR code for your authenticator app")
 
     static let recoveryCodesHeadline = localized("auth.recoveryCodes.headline",
         "Save your recovery codes")
     static let recoveryCodesBody = localized("auth.recoveryCodes.body",
-        "These codes can replace your authenticator app if you lose access. Store them somewhere safe — they will not be shown again.")
+        "Each code signs you in once if you lose your authenticator. They are not shown again.")
     static let doneButton = localized("auth.done", "Done")
 
-    static let tryAgain = localized("auth.tryAgain", "Try again")
+    // Restoring a deleted account
+    static let restoreTitle = localized("auth.restore.title", "Restore your account?")
+    static let restoreSub = localized("auth.restore.sub",
+        "You asked to delete it, and it has not been deleted yet")
+    static let restoreButton = localized("auth.restore.button", "Restore account")
+
+    // Connecting an agent
+    static let rowAgent = localized("auth.row.agent", "Agent")
+    static let rowAgentAccessibility = localized("auth.row.agent.a11y", "Connect an AI agent")
+    static let agentSignInSub = localized("auth.agent.signInSub", "Sign in to connect your agent")
+    static let agentBackToCode = localized("auth.agent.backToCode", "Back to the code")
+    static let agentTitle = localized("auth.agent.title", "Connect an agent")
+    static let agentSub = localized("auth.agent.sub", "Enter the code your agent shows")
+    static let agentCodeLabel = localized("auth.agent.code.label", "Agent\u{2019}s code")
+    static let agentCodePlaceholder = localized("auth.agent.code.placeholder", "XXXX-XXXX")
+    static let agentCodeAccessibility = localized("auth.agent.code.a11y", "Code, eight letters")
+    static let agentNoCodeInline = localized("auth.agent.noCode.inline",
+        "No code yet? Give your agent this address:")
+    static let agentNoCodeBox = localized("auth.agent.noCode.box",
+        "No code yet? Give your agent this address")
+    static let agentCopy = localized("auth.agent.copy", "Copy")
+    static let agentCopied = localized("auth.agent.copied", "Copied")
+    static let agentCopyAccessibility = localized("auth.agent.copy.a11y", "Copy the address")
+    static let agentAccessTitle = localized("auth.agent.access.title",
+        "\u{201C}%@\u{201D} would like to access your account")
+    static let agentAccessTitleNamed = localized("auth.agent.access.titleNamed",
+        "\u{201C}%1$@\u{201D} would like to access your %2$@ account")
+    static let agentApproveSub = localized("auth.agent.approve.sub", "Only continue if you started this yourself")
+    static let agentClaim = localized("auth.agent.claim",
+        "\u{201C}%1$@\u{201D} is the name this agent gave. Nothing has checked it. It asked %2$@ from %3$@.")
+    static let agentClaimNoAddress = localized("auth.agent.claimNoAddress",
+        "\u{201C}%1$@\u{201D} is the name this agent gave. Nothing has checked it. It asked %2$@.")
+    static let agentRequired = localized("auth.agent.required", "Required")
+    static let agentToolOn = localized("auth.agent.tool.on", "Allowed")
+    static let agentToolOff = localized("auth.agent.tool.off", "Not allowed")
+    static let agentSignedInAs = localized("auth.agent.signedInAs", "Signed in as %@")
+    static let agentSwitchAccount = localized("auth.agent.switchAccount", "Switch account")
+    static let agentNotAllowed = localized("auth.agent.done.notAllowed", "Not allowed: %@")
+    static let agentAskedNow = localized("auth.agent.asked.now", "just now")
+    static let agentAskedMinute = localized("auth.agent.asked.minute", "a minute ago")
+    static let agentAskedMinutes = localized("auth.agent.asked.minutes", "%d minutes ago")
+    static let agentAllow = localized("auth.agent.allow", "Allow")
+    static let agentDeny = localized("auth.agent.deny", "Deny")
+    static let agentConnectedTitle = localized("auth.agent.done.connected.title", "\u{201C}%@\u{201D} is connected")
+    static let agentConnectedSub = localized("auth.agent.done.connected.sub", "You can remove it at any time from your account")
+    static let agentDeniedTitle = localized("auth.agent.done.denied.title", "Not connected")
+    static let agentDeniedSub = localized("auth.agent.done.denied.sub", "Nothing was connected.")
+    static let agentExpiredTitle = localized("auth.agent.done.expired.title", "Code expired")
+    static let agentExpiredSub = localized("auth.agent.done.expired.sub",
+        "That code is used or older than ten minutes. Ask your agent for a new one.")
+    static let agentAnotherCode = localized("auth.agent.anotherCode", "Enter another code")
+    static let agentCodeWrong = localized("auth.agent.error.codeWrong",
+        "That code is wrong, used or expired. Check the letters, or ask your agent for a new code.")
+    static let agentSecondFactorNeeded = localized("auth.agent.error.secondFactor",
+        "This account has an authenticator, and you signed in without its code. Sign out, then sign in again with the code to connect an agent.")
+    static let agentTermsNotAgreed = localized("auth.agent.error.terms",
+        "The terms of use have changed. Agree to them to connect an agent.")
+    static let agentNeedsPerson = localized("auth.agent.error.needsPerson",
+        "Only a person signed in to their own account can connect an agent.")
+    static let agentToolsChanged = localized("auth.agent.error.toolsChanged",
+        "The permissions this agent asks for have changed. Check them and answer again.")
+    static let agentToolsFixed = localized("auth.agent.error.toolsFixed",
+        "These permissions can\u{2019}t be changed here. Allow them all, or deny.")
+    static let agentSwitchQuestion = localized("auth.agent.switch.question",
+        "Sign out of this account to answer with another?")
+    static let agentSwitchSignOut = localized("auth.agent.switch.signOut", "Sign out")
+    static let agentGrantNotFound = localized("auth.agent.error.grantNotFound",
+        "That agent is no longer connected.")
+    static let agentsUnavailable = localized("auth.agent.error.unavailable",
+        "Agents cannot be connected here.")
+
+    // Connected agents (ConnectedAgentsList)
+    static let agentsHeader = localized("auth.agents.header", "Connected agents")
+    static let agentsNone = localized("auth.agents.none", "No agent is connected.")
+    static let agentsConnectedOn = localized("auth.agents.connectedOn", "Connected %@")
+    static let agentsRemoveTitle = localized("auth.agents.remove.title", "Remove %@?")
+    static let agentsRemoveMessage = localized("auth.agents.remove.message",
+        "It loses its access to your account at once.")
+    static let agentsUnnamed = localized("auth.agents.unnamed", "Agent")
+
     static let cancel = localized("auth.cancel", "Cancel")
-
-    static let loadingApple = localized("auth.loading.apple", "Signing in with Apple…")
-    static let loadingPasskey = localized("auth.loading.passkey", "Authenticating with passkey…")
-    static let loadingMagicLink = localized("auth.loading.magicLink", "Sending magic link…")
-    static let loadingPassword = localized("auth.loading.password", "Verifying…")
-
-    static let signedInHeadline = localized("auth.signedIn.headline", "Signed in")
+    static let tryAgain = localized("auth.tryAgain", "Try again")
+    static let emailPlaceholder = localized("auth.placeholder.email", "name@example.com")
 
     // Sign-in methods (SignInMethodsView)
     static let methodsHeader = localized("auth.methods.header", "Sign-in methods")
@@ -107,7 +254,7 @@ internal enum AuthScreenStrings {
     static let errorPrincipalDeleted = localized("auth.error.principalDeleted",
         "This account was deleted.")
     static let errorPrincipalDeletionPending = localized("auth.error.principalDeletionPending",
-        "This account was deleted and can still be restored. Contact the app's support.")
+        "This account was deleted and can still be restored. Sign in another way to restore it, or contact the app's support.")
     static let errorSessionNotFound = localized("auth.error.sessionNotFound",
         "Your session could not be found.")
     static let errorSessionEnded = localized("auth.error.sessionEnded",
@@ -135,7 +282,7 @@ internal enum AuthScreenStrings {
     static let errorPasskeySignCountRollback = localized("auth.error.passkeySignCountRollback",
         "Passkey sign-count rolled back; refusing for safety.")
     static let errorPasskeyVerificationFailed = localized("auth.error.passkeyVerificationFailed",
-        "Passkey signature didn't verify.")
+        "That passkey didn't work. Try another one.")
     static let errorRpidMismatch = localized("auth.error.rpidMismatch",
         "Passkey domain mismatch. Please contact support.")
     static let errorWebauthnChallenge = localized("auth.error.webauthnChallenge",
@@ -143,7 +290,7 @@ internal enum AuthScreenStrings {
     static let errorMfaRequired = localized("auth.error.mfaRequired",
         "Two-factor verification is required.")
     static let errorMfaInvalid = localized("auth.error.mfaInvalid",
-        "That two-factor code didn't match. Please try again.")
+        "That code isn't right. Check your authenticator app and try again.")
     static let errorMagicLinkExpired = localized("auth.error.magicLinkExpired",
         "That link has expired. Send a new one.")
     static let errorMagicLinkConsumed = localized("auth.error.magicLinkConsumed",
@@ -152,6 +299,18 @@ internal enum AuthScreenStrings {
         "That link is no longer valid.")
     static let errorGoogleFailed = localized("auth.error.googleFailed",
         "Google sign-in failed. Please try again.")
+    static let errorProviderFailed = localized("auth.error.providerFailed",
+        "Couldn\u{2019}t sign in with %@. Try again.")
+    static let errorProviderCancelled = localized("auth.error.providerCancelled",
+        "Signing in with %@ was cancelled.")
+    static let errorProviderTicket = localized("auth.error.providerTicket",
+        "That sign-in took too long or was already used. Try again.")
+    static let errorProviderUnavailable = localized("auth.error.providerUnavailable",
+        "That service can\u{2019}t be reached right now. Try again.")
+    static let errorReturnURL = localized("auth.error.returnURL",
+        "This app isn\u{2019}t set up for this way to sign in.")
+    static let errorNoAccount = localized("auth.error.noAccount",
+        "There\u{2019}s no account for that email address.")
     static let errorEmailCodeInvalid = localized("auth.error.emailCodeInvalid",
         "That code is wrong, used or expired. Check the newest email, or send a new one.")
     static let errorIdentityTaken = localized("auth.error.identityTaken",
@@ -161,7 +320,17 @@ internal enum AuthScreenStrings {
     static let errorEmailAlreadySet = localized("auth.error.emailAlreadySet",
         "Your account already has an email address.")
     static let errorRateLimited = localized("auth.error.rateLimited",
-        "Too many attempts. Please wait a moment and try again.")
+        "Too many tries. Wait a moment and try again.")
+    static let errorRateLimitedMinute = localized("auth.error.rateLimitedMinute",
+        "Too many tries. Wait a minute and try again.")
+    static let errorRateLimitedMinutes = localized("auth.error.rateLimitedMinutes",
+        "Too many tries. Wait %d minutes and try again.")
+    static let errorInvalidEmail = localized("auth.error.invalidEmail",
+        "Enter a full email address, like name@example.com")
+    static let errorMissingPassword = localized("auth.error.missingPassword",
+        "Enter your password")
+    static let errorGoogleCancelled = localized("auth.error.googleCancelled",
+        "Google sign-in was cancelled.")
     static let errorUnexpected = localized("auth.error.unexpected",
         "Something went wrong. Please try again.")
 

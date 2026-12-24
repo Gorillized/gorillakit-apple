@@ -112,8 +112,13 @@ final class PasskeyClientTests: XCTestCase {
             rpID: "auth.test"
         )
 
-        let resp = try await client.signIn()
+        let resp = try await client.signIn(mfaRecoveryCode: "ABCD-EFGH")
 
+        // The second factor sits next to the assertion's own fields.
+        let sent = try XCTUnwrap(URLProtocolStub.recordedRequests().last?.httpBody)
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: sent) as? [String: String],
+            ["id": "fake-cred-id", "mfa_recovery_code": "ABCD-EFGH"])
         XCTAssertEqual(resp.principalId, principalID)
         XCTAssertEqual(resp.factorId, factorID)
         XCTAssertEqual(resp.accessToken, "ax")

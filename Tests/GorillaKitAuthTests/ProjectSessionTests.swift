@@ -121,6 +121,7 @@ final class ProjectSessionTests: XCTestCase {
 
     #if canImport(SwiftUI)
     // AuthScreen shows the project's methods unless told otherwise.
+    @MainActor
     func testAuthScreenDefaultsToTheProjectsMethods() throws {
         var config = AuthConfig(baseURL: URL(string: "https://auth.test")!)
         config.enabledMethods = ["password", "totp"]
@@ -131,8 +132,10 @@ final class ProjectSessionTests: XCTestCase {
             keychain: keychain(),
             clock: { Date() }
         )
-        XCTAssertEqual(AuthScreen.factors(nil, client: client), [.password])
-        XCTAssertEqual(AuthScreen.factors([.apple], client: client), [.apple])
+        let fromConfig = AuthScreenViewModel(auth: client, onComplete: { _ in })
+        XCTAssertEqual(fromConfig.methods, [.password])
+        let given = AuthScreenViewModel(auth: client, methods: [.apple], onComplete: { _ in })
+        XCTAssertEqual(given.methods, [.apple])
     }
     #endif
 

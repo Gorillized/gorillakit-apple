@@ -104,7 +104,7 @@ final class ConfigDocumentTests: XCTestCase {
         let c = try AuthConfig(document: document(auth: ["base_url": "https://auth.example.test", "project_id": projectID.uuidString]))
         XCTAssertEqual(c.baseURL.absoluteString, "https://auth.example.test")
         XCTAssertNil(c.enabledMethods)
-        XCTAssertEqual(c.enabledFactors, FactorKind.all)
+        XCTAssertEqual(c.enabledFactors, [.apple, .google, .passkey, .password, .magicLink], "none that needs setting up")
         XCTAssertEqual(c.webAuthnRPID, "")
     }
 

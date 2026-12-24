@@ -10,6 +10,40 @@ internal struct TokenSnapshot: Sendable, Equatable, Codable {
     let scopes: [String]
 }
 
+// SignInMoments puts the sign-ins and sign-outs of a client in order, by
+// when each was called. A sign-out ends the sign-ins called before it,
+// and none called after.
+internal final class SignInMoments: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = 0
+    private var ended = 0
+
+    func next() -> Int {
+        lock.withLock {
+            last += 1
+            return last
+        }
+    }
+
+    // signOut is the moment of a sign-out called now.
+    func signOut() -> Int {
+        lock.withLock {
+            last += 1
+            ended = last
+            return last
+        }
+    }
+
+    // end ends the sign-ins called before `moment`.
+    func end(before moment: Int) {
+        lock.withLock { ended = max(ended, moment) }
+    }
+
+    func hasEnded(_ moment: Int) -> Bool {
+        lock.withLock { moment <= ended }
+    }
+}
+
 // Keychain-backed storage actor for the snapshot. All disk-touching
 // operations serialize through here so concurrent getToken / refresh /
 // signOut callers cannot interleave a partial write.
@@ -77,6 +111,77 @@ internal actor TokenStore {
             try? shared.delete(.session)
         }
         return snapshot
+    }
+
+    // revision counts the changes this client made to the stored
+    // session. What is published carries the revision it was read at, so
+    // that an older state never lands on top of a newer one.
+    private(set) var revision = 0
+    // began is when the sign-in that opened the stored session began;
+    // zero for one this client found in the keychain.
+    private var began = 0
+
+    // current is the stored session and the revision it is of.
+    func current() -> (snapshot: TokenSnapshot?, revision: Int) {
+        (load(), revision)
+    }
+
+    // save for the session a sign-in opened: nil, and nothing saved,
+    // when someone signed out after that sign-in began.
+    func save(_ snapshot: TokenSnapshot, began moment: Int, in moments: SignInMoments) throws
+        -> (revision: Int, earlier: (snapshot: TokenSnapshot?, began: Int))? {
+        guard !moments.hasEnded(moment) else { return nil }
+        let earlier = (load(), began)
+        try save(snapshot)
+        began = moment
+        revision += 1
+        return (revision, earlier)
+    }
+
+    // undo takes back a save whose sign-in turned out to be let go: what
+    // was stored before it is stored again, unless something newer is.
+    func undo(_ snapshot: TokenSnapshot, to earlier: (snapshot: TokenSnapshot?, began: Int)) -> Int? {
+        guard load()?.refreshToken == snapshot.refreshToken else { return nil }
+        if let before = earlier.snapshot {
+            try? save(before)
+        } else {
+            try? clear()
+        }
+        began = earlier.began
+        revision += 1
+        return revision
+    }
+
+    // replace saves what a refresh returned, only while the stored
+    // session is still the one whose refresh token was sent.
+    func replace(_ refreshToken: String, with snapshot: TokenSnapshot) throws -> Int? {
+        guard load()?.refreshToken == refreshToken else { return nil }
+        try save(snapshot)
+        revision += 1
+        return revision
+    }
+
+    // take removes the stored session for a sign-out called at
+    // `moment` and returns it. Nil when a sign-in begun after that has
+    // opened a session already: that one stays. `failure` is the
+    // keychain refusing to forget it.
+    func take(at moment: Int) -> (snapshot: TokenSnapshot?, revision: Int, failure: Error?)? {
+        guard began < moment else { return nil }
+        let snapshot = load()
+        var failure: Error?
+        do { try clear() } catch { failure = error }
+        revision += 1
+        return (snapshot, revision, failure)
+    }
+
+    // clear(where:) is for a session the server has ended: it goes only
+    // if it is still the stored one.
+    func clear(where isOver: (TokenSnapshot) -> Bool) -> (revision: Int, failure: Error?)? {
+        guard let snapshot = load(), isOver(snapshot) else { return nil }
+        var failure: Error?
+        do { try clear() } catch { failure = error }
+        revision += 1
+        return (revision, failure)
     }
 
     func save(_ snapshot: TokenSnapshot) throws {

@@ -1,3 +1,5 @@
+// The harness is a process started from the test: a Mac only.
+#if os(macOS)
 import Foundation
 import XCTest
 @testable import GorillaKitAuth
@@ -193,3 +195,4 @@ final class MintingAppleDriver: AppleSignInDriver, @unchecked Sendable {
         )
     }
 }
+#endif

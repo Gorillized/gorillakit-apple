@@ -30,8 +30,21 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     private let urlSession: URLSession
     private let appleDriver: AppleSignInDriver
     private let passkeyDriver: PasskeyDriver
+    private let webDriver: WebSignInDriver
     private let tokenStore: TokenStore
     private let refreshActor: RefreshActor
+    private let moments = SignInMoments()
+    // shownRevision is the revision of the store `session` shows.
+    @MainActor private var shownRevision = 0
+    // kept is a sign-in whose window closed by itself; see keep(_:).
+    @MainActor private var kept: AuthScreenViewModel?
+    @MainActor private var keptExpiry: Task<Void, Never>?
+    // openedBy is the window's sign-in that opened `session`; nil for one
+    // opened by the app's own call, or found in the keychain.
+    @MainActor private var openedBy: SignInAttempt?
+    // keptLifetime is how long it waits for the person: as long as the
+    // longest-lived ticket such a step can hold, the terms step's.
+    @MainActor internal var keptLifetime: Duration = .seconds(15 * 60)
     private let clock: @Sendable () -> Date
     private let log = Logger(subsystem: AuthClient.logSubsystem, category: "auth")
 
@@ -39,7 +52,26 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // E_AUTH_MFA_REQUIRED, kept so completeSignInWithApple can send it
     // again with the code instead of showing the Apple sheet twice.
     private let pendingAppleLock = NSLock()
-    private var pendingApple: (identityToken: String, nonce: String, restore: Bool, code: String?)?
+    private var pendingApple: PendingApple?
+
+    private struct PendingApple {
+        let identityToken: String
+        let nonce: String
+        var restore: Bool
+        let code: String?
+        let termsAgreed: String?
+    }
+
+    // The newest answer of signInOptions, so a sign-in window opened
+    // again draws at once.
+    private let optionsLock = NSLock()
+    private var lastSignInOptions: SignInOptionsResponse?
+    private var lastSignInLook: SignInLook?
+
+    // termsAgreedHeader names the request header that says the person
+    // agreed to the project's terms before signing up; its value is
+    // the version agreed to.
+    public static let termsAgreedHeader = "Gk-Terms-Agreed"
 
     // Public init — wires the production Apple driver and a default
     // URLSession with caching disabled (the SDK does not cache HTTP
@@ -48,18 +80,22 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         let session = URLSession(configuration: AuthClient.makeDefaultConfiguration())
         let appleDriver: AppleSignInDriver
         let passkeyDriver: PasskeyDriver
+        let webDriver: WebSignInDriver
         #if canImport(AuthenticationServices) && (os(iOS) || os(macOS))
         appleDriver = ProductionAppleSignInDriver(serviceID: config.appleServiceID)
         passkeyDriver = ProductionPasskeyDriver()
+        webDriver = ProductionWebSignInDriver()
         #else
         appleDriver = UnsupportedAppleSignInDriver()
         passkeyDriver = UnsupportedPasskeyDriver()
+        webDriver = UnsupportedWebSignInDriver()
         #endif
         self.init(
             config: config,
             urlSession: session,
             appleDriver: appleDriver,
             passkeyDriver: passkeyDriver,
+            webDriver: webDriver,
             keychain: KeychainStorage(service: config.keychainService, accessGroup: config.keychainAccessGroup),
             sharedKeychain: config.sharedKeychainService.map {
                 KeychainStorage(service: $0, accessGroup: config.keychainAccessGroup)
@@ -76,6 +112,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         urlSession: URLSession,
         appleDriver: AppleSignInDriver,
         passkeyDriver: PasskeyDriver = UnsupportedPasskeyDriver(),
+        webDriver: WebSignInDriver = UnsupportedWebSignInDriver(),
         keychain: KeychainStorage,
         sharedKeychain: KeychainStorage? = nil,
         clock: @escaping @Sendable () -> Date
@@ -84,6 +121,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         self.urlSession = urlSession
         self.appleDriver = appleDriver
         self.passkeyDriver = passkeyDriver
+        self.webDriver = webDriver
         self.tokenStore = TokenStore(
             keychain: keychain,
             sharedKeychain: sharedKeychain,
@@ -173,21 +211,35 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     //
     // restore: true takes back the person's own deletion of the account
     // while its grace runs (see deleteAccount). Without it, signing in to
-    // such an account throws AuthError.principalDeletionPending.
-    public func signInWithApple(restore: Bool = false) async throws {
+    // such an account throws AuthError.principalDeletionPending; the
+    // Apple credential is kept, so completeSignInWithApple(restore:
+    // true) restores without a second Apple sheet.
+    //
+    // termsAgreed is the version of the project's terms the person
+    // ticked before signing up (see signInOptions); with the current
+    // version the sign-in records it and no terms step follows. In a
+    // project with terms a sign-in without it, by a person who has not
+    // agreed, throws AuthError.termsRequired: show the terms and call
+    // agreeToTerms(ticket:version:). Every sign-in method takes it.
+    public func signInWithApple(restore: Bool = false, termsAgreed: String? = nil) async throws {
         // Apple gets the hash; the server gets the raw nonce and
         // checks it against the hash inside the identity token.
         // A new sign-in replaces one still waiting for its code.
+        let began = moments.next()
         setPendingApple(nil)
         let nonce = NonceGenerator.make()
         let appleResult = try await appleDriver.signIn(hashedNonce: nonce.hashed)
+        // Signed out while the sheet was up.
+        if moments.hasEnded(began) { throw CancellationError() }
         try await postAppleSignIn(
+            began: began,
             identityToken: appleResult.identityToken,
             nonce: nonce.raw,
             restore: restore,
             authorizationCode: appleResult.authorizationCode,
             mfaCode: nil,
-            mfaRecoveryCode: nil
+            mfaRecoveryCode: nil,
+            termsAgreed: termsAgreed
         )
     }
 
@@ -197,33 +249,48 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // throws AuthError.mfaInvalid and keeps the credential for another
     // try. Throws AuthError.malformedRequest when no Apple sign-in is
     // waiting for a code.
+    //
+    // It also finishes one that threw AuthError.principalDeletionPending:
+    // pass restore: true to take the deletion back.
     public func completeSignInWithApple(
         mfaCode: String? = nil,
-        mfaRecoveryCode: String? = nil
+        mfaRecoveryCode: String? = nil,
+        restore: Bool? = nil
     ) async throws {
-        guard let pending = takePendingApple() else {
+        let began = moments.next()
+        guard var pending = takePendingApple() else {
             throw AuthError.malformedRequest
+        }
+        if let restore {
+            pending.restore = restore
         }
         do {
             try await postAppleSignIn(
+                began: began,
                 identityToken: pending.identityToken,
                 nonce: pending.nonce,
                 restore: pending.restore,
                 authorizationCode: pending.code,
                 mfaCode: mfaCode,
-                mfaRecoveryCode: mfaRecoveryCode
+                mfaRecoveryCode: mfaRecoveryCode,
+                termsAgreed: pending.termsAgreed
             )
         } catch let err as AuthError {
-            // A lost connection leaves the sign-in waiting, so the
-            // person can try again without the Apple sheet.
-            if case .network = err {
-                setPendingApple(pending)
+            // A lost connection, a rate limit or a server error leaves
+            // the sign-in waiting, so the person can try again without
+            // the Apple sheet. A refusal of the credential itself, or
+            // the terms step (which has its ticket), does not.
+            switch err {
+            case .network, .rateLimited, .unexpectedStatus:
+                if !moments.hasEnded(began) { setPendingApple(pending) }
+            default:
+                break
             }
             throw err
         }
     }
 
-    private func takePendingApple() -> (identityToken: String, nonce: String, restore: Bool, code: String?)? {
+    private func takePendingApple() -> PendingApple? {
         pendingAppleLock.lock()
         defer { pendingAppleLock.unlock() }
         let p = pendingApple
@@ -231,19 +298,21 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         return p
     }
 
-    private func setPendingApple(_ p: (identityToken: String, nonce: String, restore: Bool, code: String?)?) {
+    private func setPendingApple(_ p: PendingApple?) {
         pendingAppleLock.lock()
         defer { pendingAppleLock.unlock() }
         pendingApple = p
     }
 
     private func postAppleSignIn(
+        began: Int,
         identityToken: String,
         nonce: String,
         restore: Bool,
         authorizationCode: String?,
         mfaCode: String?,
-        mfaRecoveryCode: String?
+        mfaRecoveryCode: String?,
+        termsAgreed: String?
     ) async throws {
         let req = PostSessionAppleRequest(
             authorizationCode: authorizationCode,
@@ -258,24 +327,23 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             resp = try await postJSON(
                 path: "/v1/sessions/apple",
                 body: req,
-                authToken: nil
+                authToken: nil,
+                headers: AuthClient.termsHeaders(termsAgreed)
             )
-        } catch let err as AuthError where err == .mfaRequired || err == .mfaInvalid {
+        } catch let err as AuthError
+            where err == .mfaRequired || err == .mfaInvalid || err == .principalDeletionPending {
             // The code is spent only once the server signs in, so the
-            // retry with the authenticator code sends it again.
-            setPendingApple((identityToken, nonce, restore, authorizationCode))
+            // retry with the authenticator code, or with restore, sends
+            // it again.
+            if moments.hasEnded(began) { throw CancellationError() }
+            setPendingApple(PendingApple(
+                identityToken: identityToken, nonce: nonce, restore: restore,
+                code: authorizationCode, termsAgreed: termsAgreed))
             throw err
         }
-        let now = clock()
-        let snapshot = TokenSnapshot(
-            accessToken: resp.accessToken,
-            accessExpiresAt: now.addingTimeInterval(TimeInterval(resp.expiresIn)),
-            refreshToken: resp.refreshToken,
-            principalID: resp.principalId,
-            scopes: ["user"]
-        )
-        try await tokenStore.save(snapshot)
-        await publishSession(from: snapshot)
+        try await saveSession(
+            accessToken: resp.accessToken, refreshToken: resp.refreshToken,
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began)
     }
 
     // makeNonce returns a fresh nonce for a sign-in with an ID token
@@ -303,7 +371,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         nonce: String,
         restore: Bool = false,
         mfaCode: String? = nil,
-        mfaRecoveryCode: String? = nil
+        mfaRecoveryCode: String? = nil,
+        termsAgreed: String? = nil
     ) async throws {
         let req = PostSessionGoogleRequest(
             idToken: idToken,
@@ -312,14 +381,125 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             nonce: nonce,
             restore: restore ? true : nil
         )
+        let began = moments.next()
         let resp: PostSessionGoogleResponse = try await postJSON(
             path: "/v1/sessions/google",
             body: req,
-            authToken: nil
+            authToken: nil,
+            headers: AuthClient.termsHeaders(termsAgreed)
         )
         try await saveSession(
             accessToken: resp.accessToken, refreshToken: resp.refreshToken,
-            expiresIn: resp.expiresIn, principalID: resp.principalId
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began
+        )
+    }
+
+    // MARK: - GitHub, X, Claude and ChatGPT
+
+    // authorizeWithProvider takes the person to the provider's page, in
+    // the system's web sign-in sheet, and returns what they came back
+    // with. Give it to signInWithProvider(_:). It needs
+    // AuthConfig.signInReturnURL.
+    //
+    // Closing the sheet, or saying no on the page, throws
+    // .providerSignInCancelled; anything else that goes wrong there
+    // .providerSignInFailed. Cancelling the task takes the sheet away.
+    // So does the window (or the view controller) under it going away.
+    // To add a provider to the signed-in account use linkProvider(_:);
+    // purpose .link needs a session, and throws .noSession without one.
+    //
+    // window is the window the person asked in, for an app that may
+    // have several on screen (an iPad's side by side): the sheet comes
+    // up in it. Without it the SDK takes the app's active window.
+    public func authorizeWithProvider(
+        _ provider: SignInProvider, purpose: ProviderPurpose = .signIn, window: ProviderSignInWindow? = nil
+    ) async throws -> ProviderCredential {
+        try await authorizeWithProvider(provider, purpose: purpose, place: WindowPlace(window))
+    }
+
+    internal func authorizeWithProvider(
+        _ provider: SignInProvider, purpose: ProviderPurpose, place: WindowPlace
+    ) async throws -> ProviderCredential {
+        guard let callback = config.providerCallback else {
+            throw AuthError.providerSignInFailed(
+                provider, message: "AuthConfig.signInReturnURL is not an address in the app's own scheme")
+        }
+        let began = moments.next()
+        await place.stand()
+        let (verifier, challenge) = ProviderVerifier.make()
+        let started: ProviderStartResponse
+        do {
+            let path = "/v1/sign_in_providers/\(provider.rawValue)/start"
+            let body = ProviderStartRequest(
+                codeChallenge: challenge, purpose: purpose.rawValue, returnTo: callback.url.absoluteString)
+            switch purpose {
+            case .signIn:
+                started = try await postJSON(path: path, body: body, authToken: nil)
+            case .link:
+                // The attempt belongs to the signed-in account.
+                started = try decodeServer(try await authorizedAuthRequest(
+                    method: "POST", path: String(path.dropFirst()), body: try encodeBody(body)))
+            }
+        } catch {
+            // A cancelled request reads as a network failure.
+            if Task.isCancelled { throw AuthError.providerSignInCancelled(provider) }
+            throw error
+        }
+        // The system's sheet stops the app on any other kind of address.
+        guard let page = URL(string: started.authorizeUrl), let host = page.host, !host.isEmpty,
+              page.scheme?.lowercased() == "https"
+                || (page.scheme?.lowercased() == "http" && AuthConfig.isLoopback(host)) else {
+            throw AuthError.providerSignInFailed(provider, message: "the provider's address is not https")
+        }
+        let back: URL
+        do {
+            back = try await webDriver.authorize(url: page, callbackScheme: callback.scheme, place: place)
+        } catch is CancellationError {
+            throw AuthError.providerSignInCancelled(provider)
+        } catch {
+            throw AuthError.providerSignInFailed(provider, message: "\(error)")
+        }
+        // Signed out while the page was up: that ends the sign-in.
+        if purpose == .signIn, moments.hasEnded(began) {
+            throw AuthError.providerSignInCancelled(provider)
+        }
+        switch ProviderReturn.read(back, expecting: callback.url, provider: provider) {
+        case .ticket(let ticket):
+            return ProviderCredential(provider: provider, ticket: ticket, verifier: verifier)
+        case .cancelled:
+            throw AuthError.providerSignInCancelled(provider)
+        case .failed(let why):
+            throw AuthError.providerSignInFailed(provider, message: why)
+        }
+    }
+
+    // signInWithProvider signs in with what authorizeWithProvider
+    // returned, making the account on the first sign-in. For an account
+    // with an authenticator it throws AuthError.mfaRequired, and for a
+    // deleted one that can come back .principalDeletionPending: call
+    // again with the same credential and `mfaCode` or `restore: true`.
+    // A credential that is used or older than ten minutes throws
+    // .providerTicketInvalid. An account is never joined to another on
+    // a matching email address.
+    public func signInWithProvider(
+        _ credential: ProviderCredential,
+        restore: Bool = false,
+        mfaCode: String? = nil,
+        mfaRecoveryCode: String? = nil,
+        termsAgreed: String? = nil
+    ) async throws {
+        let began = moments.next()
+        let resp: PostSessionProviderResponse = try await postJSON(
+            path: "/v1/sessions/provider",
+            body: PostSessionProviderRequest(
+                mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, restore: restore ? true : nil,
+                ticket: credential.ticket, verifier: credential.verifier),
+            authToken: nil,
+            headers: AuthClient.termsHeaders(termsAgreed)
+        )
+        try await saveSession(
+            accessToken: resp.accessToken, refreshToken: resp.refreshToken,
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began
         )
     }
 
@@ -327,18 +507,23 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // passkey and signs in to it. `name` is what the passkey is listed
     // under in the person's passwords (an email address or a name); it
     // is not stored as the account's address.
-    public func signUpWithPasskey(name: String = "") async throws {
+    public func signUpWithPasskey(name: String = "", termsAgreed: String? = nil) async throws {
+        let began = moments.next()
         let client = PasskeyClient(
             baseURL: config.baseURL,
             urlSession: urlSession,
             driver: passkeyDriver,
             rpID: config.webAuthnRPID,
-            projectKey: try config.projectKey()
+            projectKey: try config.projectKey(),
+            sessionHeaders: AuthClient.termsHeaders(termsAgreed),
+            afterSheet: { [moments] in
+                if moments.hasEnded(began) { throw CancellationError() }
+            }
         )
         let resp = try await client.signUp(name: name)
         try await saveSession(
             accessToken: resp.accessToken, refreshToken: resp.refreshToken,
-            expiresIn: resp.expiresIn, principalID: resp.principalId
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began
         )
     }
 
@@ -346,38 +531,57 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // sign-up email (requestMagicLink sends it with the link), for a
     // person reading the email on another device. A code works once,
     // for five tries, until its link expires; only the newest email's
-    // works. Every failure throws AuthError.emailCodeInvalid. Returns
-    // true when the code made the account (a sign-up email's).
+    // works. A code that is wrong, used, expired or out of tries throws
+    // AuthError.emailCodeInvalid. Returns true when the code made the
+    // account (a sign-up email's).
     //
     // For an account with an authenticator it throws
-    // AuthError.mfaRequired (the try is spent): call again with the
+    // AuthError.mfaRequired (the try is given back): call again with the
     // same code and `mfaCode`.
+    //
+    // The code of a sign-in email whose address has no account throws
+    // AuthError.noAccount: ask the person, then call again with the
+    // same code and `createAccount: true`, which makes the account as a
+    // sign-up email's code does.
     @discardableResult
     public func signInWithEmailCode(
         email: String,
         code: String,
         mfaCode: String? = nil,
-        mfaRecoveryCode: String? = nil
+        mfaRecoveryCode: String? = nil,
+        termsAgreed: String? = nil,
+        createAccount: Bool = false
     ) async throws -> Bool {
         let req = PostSessionEmailCodeRequest(
             code: code.filter { !$0.isWhitespace },
+            createAccount: createAccount ? true : nil,
             email: email,
             mfaCode: mfaCode,
             mfaRecoveryCode: mfaRecoveryCode
         )
+        let began = moments.next()
         let resp: PostSessionEmailCodeResponse = try await postJSON(
             path: "/v1/sessions/email_code",
             body: req,
-            authToken: nil
+            authToken: nil,
+            headers: AuthClient.termsHeaders(termsAgreed)
         )
         try await saveSession(
             accessToken: resp.accessToken, refreshToken: resp.refreshToken,
-            expiresIn: resp.expiresIn, principalID: resp.principalId
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began
         )
         return resp.created ?? false
     }
 
-    private func saveSession(accessToken: String, refreshToken: String, expiresIn: Int, principalID: UUID) async throws {
+    // saveSession keeps the session a sign-in opened and publishes it.
+    // began is when the sign-in was called: when someone signed out
+    // after that, or the window it was made in has been let go (see
+    // SignInAttempt), the late answer must not sign them in again. It is
+    // then not kept, the session is ended on the server (if it can be
+    // reached), and the sign-in throws CancellationError.
+    private func saveSession(
+        accessToken: String, refreshToken: String, expiresIn: Int, principalID: UUID, began: Int
+    ) async throws {
         let now = clock()
         let snapshot = TokenSnapshot(
             accessToken: accessToken,
@@ -386,34 +590,52 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             principalID: principalID,
             scopes: ["user"]
         )
-        try await tokenStore.save(snapshot)
-        await publishSession(from: snapshot)
+        let attempt = SignInAttempt.current
+        func refuse() -> CancellationError {
+            Task { try? await self.postRevoke(refreshToken: refreshToken, access: accessToken) }
+            return CancellationError()
+        }
+        if await attempt?.isDropped == true { throw refuse() }
+        guard let saved = try await tokenStore.save(snapshot, began: began, in: moments) else { throw refuse() }
+        guard await opened(snapshot, revision: saved.revision, by: attempt) else {
+            // Let go while it was being saved.
+            if let revision = await tokenStore.undo(snapshot, to: saved.earlier) {
+                await publish(saved.earlier.snapshot, revision: revision)
+            }
+            throw refuse()
+        }
+        // Signed out as it was saved: the sign-out has ended it.
+        if moments.hasEnded(began) { throw CancellationError() }
     }
 
     // signInWithPasskey runs the discoverable WebAuthn assertion + a
     // /v1/sessions/webauthn round-trip, then publishes a Session via
     // the same path as signInWithApple. Throws AuthError variants on
     // ceremony failure / server rejection.
-    public func signInWithPasskey() async throws {
+    //
+    // For an account with an authenticator it throws
+    // AuthError.mfaRequired: ask for the code and call again with
+    // `mfaCode` (or `mfaRecoveryCode`). A passkey's answer works once,
+    // so the system asks for the passkey again.
+    public func signInWithPasskey(
+        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, termsAgreed: String? = nil
+    ) async throws {
+        let began = moments.next()
         let client = PasskeyClient(
             baseURL: config.baseURL,
             urlSession: urlSession,
             driver: passkeyDriver,
             rpID: config.webAuthnRPID,
-            projectKey: try config.projectKey()
+            projectKey: try config.projectKey(),
+            sessionHeaders: AuthClient.termsHeaders(termsAgreed),
+            afterSheet: { [moments] in
+                if moments.hasEnded(began) { throw CancellationError() }
+            }
         )
-        let resp = try await client.signIn()
-        let now = clock()
-        let snapshot = TokenSnapshot(
-            accessToken: resp.accessToken,
-            accessExpiresAt: now.addingTimeInterval(TimeInterval(resp.expiresIn)),
-            refreshToken: resp.refreshToken,
-            principalID: resp.principalId,
-            scopes: ["user"]
-        )
-        _ = resp.factorId
-        try await tokenStore.save(snapshot)
-        await publishSession(from: snapshot)
+        let resp = try await client.signIn(mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode)
+        try await saveSession(
+            accessToken: resp.accessToken, refreshToken: resp.refreshToken,
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began)
     }
 
     // enrollPasskey adds a new passkey to the signed-in account, as a way
@@ -423,7 +645,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // access token the server refuses is refreshed and sent once more.
     @discardableResult
     public func enrollPasskey(displayName: String) async throws -> UUID {
-        let token = try await getToken()
+        let held = try await currentSession()
         let client = PasskeyClient(
             baseURL: config.baseURL,
             urlSession: urlSession,
@@ -431,21 +653,22 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             rpID: config.webAuthnRPID,
             projectKey: try config.projectKey()
         )
-        return try await client.register(authToken: token, displayName: displayName) { [self] rejected in
-            try await self.refresh(rejected: rejected).accessToken
+        return try await client.register(authToken: held.accessToken, displayName: displayName) { [self] _ in
+            try await self.renewed(after: held).accessToken
         }
     }
 
     // MARK: - Sign-in methods
     //
     // The signed-in person's ways into their account: list them, add
-    // Apple, Google, an email address or a passkey (enrollPasskey), and
+    // Apple, Google, GitHub, X, Claude, ChatGPT, an email address or a
+    // passkey (enrollPasskey), and
     // remove one. None of these signs in or changes the session. An
     // access token the server refuses (E_UNAUTHORIZED) is refreshed and
     // the request sent once more; other refusals are thrown as they are.
 
     // listSignInMethods returns the account's ways in, as GET
-    // /v1/factors lists them: kind apple, google, passkey, password or
+    // /v1/factors lists them: kind apple, google, github, x, claude, chatgpt, passkey, password or
     // email (the account's address, with no factorId), and also totp
     // and recovery_email, which are not ways in on their own.
     public func listSignInMethods() async throws -> [SignInMethod] {
@@ -490,6 +713,25 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         return resp.factorId
     }
 
+    // linkProvider takes the person to the provider's page and adds that
+    // GitHub, X, Claude or ChatGPT account to the signed-in account,
+    // returning the factor id. One that already signs in to another
+    // account throws .identityTaken. Closing the page throws
+    // .providerSignInCancelled. window: see authorizeWithProvider.
+    @discardableResult
+    public func linkProvider(_ provider: SignInProvider, window: ProviderSignInWindow? = nil) async throws -> UUID {
+        try await linkProvider(provider, place: WindowPlace(window))
+    }
+
+    @discardableResult
+    internal func linkProvider(_ provider: SignInProvider, place: WindowPlace) async throws -> UUID {
+        let credential = try await authorizeWithProvider(provider, purpose: .link, place: place)
+        let body = LinkProviderRequest(ticket: credential.ticket, verifier: credential.verifier)
+        let data = try await authorizedAuthRequest(method: "POST", path: "v1/factors/provider", body: try encodeBody(body))
+        let resp: LinkedFactorResponse = try decodeServer(data)
+        return resp.factorId
+    }
+
     // addEmail asks to give an account without an address this one:
     // auth emails it a six-digit code (no link), which the person types
     // into confirmEmail(code:) on this account. An account with an
@@ -524,6 +766,148 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         _ = try await authorizedAuthRequest(method: "DELETE", path: path, body: nil)
     }
 
+    // MARK: - Connecting an agent
+    //
+    // A person lets an AI agent into their account with the code the
+    // agent shows them. These are the person's side of it, with their
+    // own session; the sign-in window uses them (the Agent row), and
+    // an app may draw its own screens with them. A project that does
+    // not connect agents throws .agentsUnavailable from each.
+
+    // lookUpAgentRequest reads what the agent that shows userCode asks
+    // for (POST /v1/agent/device/request), to show the person before
+    // they answer. The code is read whatever its case, spaces and
+    // dash. A code that is wrong, used, expired or another project's
+    // throws .agentUserCodeInvalid; too many tries throw .rateLimited.
+    // What it returns is the agent's own claim about itself.
+    public func lookUpAgentRequest(userCode: String) async throws -> DeviceRequestView {
+        let code = try AuthClient.wholeAgentCode(userCode)
+        let data = try await agentRequest(
+            method: "POST", path: "v1/agent/device/request",
+            body: try encodeBody(DeviceLookupRequest(userCode: code)))
+        return try decodeServer(data)
+    }
+
+    // answerAgentRequest records the person's answer (POST
+    // /v1/agent/device/approve): status is "approved" or "denied".
+    // Call it with allow: true only when the person pressed Allow on a
+    // screen that showed them lookUpAgentRequest's answer. Allowing
+    // throws .agentSecondFactorNeeded for a session opened without the
+    // account's authenticator code and .agentTermsNotAgreed until the
+    // person agrees to the current terms (acceptTerms); denying needs
+    // neither.
+    //
+    // tools, when given with allow: true, are the patterns the person
+    // left ticked: the agent gets those and no others. It must hold
+    // every pattern the request marks required. Nil allows everything
+    // the agent asked for.
+    @discardableResult
+    public func answerAgentRequest(
+        userCode: String, allow: Bool, tools: [String]? = nil
+    ) async throws -> DeviceApproveResponse {
+        let code = try AuthClient.wholeAgentCode(userCode)
+        // `tools` goes only with an Allow, and is left out when nil.
+        let body = try encodeBody(DeviceApproveRequest(allow: allow, tools: allow ? tools : nil, userCode: code))
+        let data = try await agentRequest(method: "POST", path: "v1/agent/device/approve", body: body)
+        return try decodeServer(data)
+    }
+
+    // lookUpAgentRequestWithRequired is lookUpAgentRequest with which
+    // of the tools the agent cannot work without, read from the
+    // answer's own bytes (`"required": true` on a tool; absent is
+    // false). The set is nil when that cannot be read (a `required`
+    // that is not true or false): the window then lets nothing be
+    // turned off, since an answer that leaves a required tool out is
+    // refused.
+    internal func lookUpAgentRequestWithRequired(userCode: String) async throws -> (DeviceRequestView, Set<String>?) {
+        let code = try AuthClient.wholeAgentCode(userCode)
+        let data = try await agentRequest(
+            method: "POST", path: "v1/agent/device/request",
+            body: try encodeBody(DeviceLookupRequest(userCode: code)))
+        do {
+            let view: DeviceRequestView = try decodeServer(data)
+            return (view, Set(view.tools.filter { $0.required == true }.map(\.pattern)))
+        } catch {
+            // A `required` that is not true or false must not cost the
+            // person the approval: the request is read without the
+            // marks, and nothing can be turned off.
+            guard let without = AuthClient.droppingUnreadableRequired(from: data),
+                  let view: DeviceRequestView = try? decodeServer(without) else { throw error }
+            return (view, nil)
+        }
+    }
+
+    // droppingUnreadableRequired is the lookup's answer without the
+    // `required` of any tool where it is not true or false; nil when
+    // there is none to drop (the answer is unreadable for another
+    // reason).
+    internal static func droppingUnreadableRequired(from data: Data) -> Data? {
+        guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              var tools = object["tools"] as? [Any] else { return nil }
+        var dropped = false
+        for (index, item) in tools.enumerated() {
+            guard var tool = item as? [String: Any], let value = tool["required"] else { continue }
+            if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() { continue }
+            tool["required"] = nil
+            tools[index] = tool
+            dropped = true
+        }
+        guard dropped else { return nil }
+        object["tools"] = tools
+        return try? JSONSerialization.data(withJSONObject: object)
+    }
+
+    // droppingLook is the sign-in options without their `look`.
+    internal static func droppingLook(from data: Data) -> Data? {
+        guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object["look"] != nil else { return nil }
+        object["look"] = nil
+        return try? JSONSerialization.data(withJSONObject: object)
+    }
+
+    // connectedAgents lists the agents the signed-in person has
+    // connected (GET /v1/agent/grants).
+    public func connectedAgents() async throws -> [ConnectedAgent] {
+        let data = try await agentRequest(method: "GET", path: "v1/agent/grants", body: nil)
+        let resp: ConnectedAgentsResponse = try decodeServer(data)
+        return resp.grants.map { grant in
+            ConnectedAgent(
+                agentId: grant.agentId, agentVersion: grant.agentVersion, grantedAt: grant.grantedAt,
+                id: grant.id, name: grant.name,
+                tools: grant.tools.map { ConnectedAgentToolsItem(label: $0.label, pattern: $0.pattern) })
+        }
+    }
+
+    // removeConnectedAgent removes one of them by its id (DELETE
+    // /v1/agent/grants/{id}): its token stops working at once. An id
+    // that is not this person's throws .agentGrantNotFound.
+    @discardableResult
+    public func removeConnectedAgent(id: String) async throws -> GrantRemovedResponse {
+        guard let uuid = UUID(uuidString: id) else { throw AuthError.agentGrantNotFound }
+        let data = try await agentRequest(
+            method: "DELETE", path: "v1/agent/grants/" + uuid.uuidString.lowercased(), body: nil)
+        return try decodeServer(data)
+    }
+
+    // wholeAgentCode is the eight letters of a typed code. A code that
+    // is not eight letters is refused here: the server would say the
+    // same, and count the try.
+    private static func wholeAgentCode(_ typed: String) throws -> String {
+        let code = AgentUserCode(typed)
+        guard code.isComplete else { throw AuthError.agentUserCodeInvalid }
+        return code.letters
+    }
+
+    // agentRequest is authorizedAuthRequest for the agent routes. A
+    // project with agents off answers them 404 with no problem code.
+    private func agentRequest(method: String, path: String, body: Data?) async throws -> Data {
+        do {
+            return try await authorizedAuthRequest(method: method, path: path, body: body)
+        } catch AuthError.unexpectedStatus(status: 404, code: nil) {
+            throw AuthError.agentsUnavailable
+        }
+    }
+
     // storedPrincipalID is the account of the stored session, which
     // `session` may not have published yet (before restoreSession).
     internal func storedPrincipalID() async -> UUID? {
@@ -539,6 +923,12 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // rate limit the route takes before the token check (adding an
     // address) may have been: the first try counts against it.
     private func authorizedAuthRequest(method: String, path: String, body: Data?) async throws -> Data {
+        try await authorizedAuthRequest(as: currentSession(), method: method, path: path, body: body)
+    }
+
+    private func authorizedAuthRequest(
+        as held: TokenSnapshot, method: String, path: String, body: Data?
+    ) async throws -> Data {
         var url = config.baseURL
         url.appendPathComponent(path)
         var req = URLRequest(url: url)
@@ -551,11 +941,10 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         try config.applyProjectKey(to: &req)
-        let token = try await getToken()
         do {
-            return try await sendToAuth(req, token: token)
+            return try await sendToAuth(req, token: held.accessToken)
         } catch let err as AuthError where err.refusesTheToken {
-            let renewed = try await refresh(rejected: token)
+            let renewed = try await renewed(after: held)
             return try await sendToAuth(req, token: renewed.accessToken)
         }
     }
@@ -563,8 +952,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     private func sendToAuth(_ request: URLRequest, token: String) async throws -> Data {
         let (data, http) = try await send(request, token: token)
         guard (200..<300).contains(http.statusCode) else {
-            let problem = decodeProblemCode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"))
-            throw AuthErrorMapper.map(status: http.statusCode, code: problem)
+            throw AuthClient.refusal(http, data)
         }
         return data
     }
@@ -596,7 +984,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         password: String,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
-        restore: Bool = false
+        restore: Bool = false,
+        termsAgreed: String? = nil
     ) async throws {
         let req = PostSessionPasswordRequest(
             email: email,
@@ -605,21 +994,16 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             password: password,
             restore: restore ? true : nil
         )
+        let began = moments.next()
         let resp: PostSessionPasswordResponse = try await postJSON(
             path: "/v1/sessions/password",
             body: req,
-            authToken: nil
+            authToken: nil,
+            headers: AuthClient.termsHeaders(termsAgreed)
         )
-        let now = clock()
-        let snapshot = TokenSnapshot(
-            accessToken: resp.accessToken,
-            accessExpiresAt: now.addingTimeInterval(TimeInterval(resp.expiresIn)),
-            refreshToken: resp.refreshToken,
-            principalID: resp.principalId,
-            scopes: ["user"]
-        )
-        try await tokenStore.save(snapshot)
-        await publishSession(from: snapshot)
+        try await saveSession(
+            accessToken: resp.accessToken, refreshToken: resp.refreshToken,
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began)
     }
 
     // requestMagicLink hits POST /v1/sessions/magic_link/request. Always
@@ -652,36 +1036,38 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // AuthError.mfaRequired and the link stays usable: ask for the code
     // and call again with the same token and `mfaCode` (or
     // `mfaRecoveryCode`).
+    //
+    // A sign-in link whose address has no account throws
+    // AuthError.noAccount and stays usable: ask the person, then call
+    // again with the same token and `createAccount: true`.
     @discardableResult
     public func redeemMagicLink(
         token: String,
         mfaCode: String? = nil,
-        mfaRecoveryCode: String? = nil
+        mfaRecoveryCode: String? = nil,
+        termsAgreed: String? = nil,
+        createAccount: Bool = false
     ) async throws -> PostMagicLinkRedeemResponse {
         let req = PostMagicLinkRedeemRequest(
+            createAccount: createAccount ? true : nil,
             mfaCode: mfaCode,
             mfaRecoveryCode: mfaRecoveryCode,
             token: token
         )
+        let began = moments.next()
         let resp: PostMagicLinkRedeemResponse = try await postJSON(
             path: "/v1/sessions/magic_link/redeem",
             body: req,
-            authToken: nil
+            authToken: nil,
+            headers: AuthClient.termsHeaders(termsAgreed)
         )
         if let accessToken = resp.accessToken,
            let refreshToken = resp.refreshToken,
            let expiresIn = resp.expiresIn,
            let principalId = resp.principalId {
-            let now = clock()
-            let snapshot = TokenSnapshot(
-                accessToken: accessToken,
-                accessExpiresAt: now.addingTimeInterval(TimeInterval(expiresIn)),
-                refreshToken: refreshToken,
-                principalID: principalId,
-                scopes: ["user"]
-            )
-            try await tokenStore.save(snapshot)
-            await publishSession(from: snapshot)
+            try await saveSession(
+                accessToken: accessToken, refreshToken: refreshToken,
+                expiresIn: expiresIn, principalID: principalId, began: began)
         }
         return resp
     }
@@ -713,6 +1099,124 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             body: req,
             authToken: try await getToken()
         )
+    }
+
+    // MARK: - Sign-in options and terms
+
+    // signInOptions asks auth what a sign-in window should show for
+    // the project (GET /v1/sign_in_options, no session needed): the
+    // ways to sign in that work right now, the Google client ids, and
+    // the project's terms of use, if it has any.
+    @discardableResult
+    public func signInOptions() async throws -> SignInOptionsResponse {
+        var url = config.baseURL
+        url.appendPathComponent("v1/sign_in_options")
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        // The sign-in window waits for this before it draws its rows.
+        request.timeoutInterval = 8
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AuthClient.userAgent, forHTTPHeaderField: "User-Agent")
+        try config.applyProjectKey(to: &request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await urlSession.data(for: request)
+        } catch let urlError as URLError {
+            throw AuthError.network(code: urlError.code.rawValue)
+        } catch {
+            throw AuthError.network(code: -1)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw AuthError.unexpectedStatus(status: 0, code: nil)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw AuthClient.refusal(http, data)
+        }
+        // `look` rides in the same answer. It is read apart from the
+        // generated model, and leniently: a look this version cannot
+        // read (a field of the wrong type) must not cost the person
+        // the ways to sign in, so the ways are then read without it.
+        let options: SignInOptionsResponse
+        do {
+            options = try decodeServer(data)
+        } catch {
+            guard let without = AuthClient.droppingLook(from: data),
+                  let read: SignInOptionsResponse = try? decodeServer(without) else { throw error }
+            options = read
+        }
+        let look = (try? JSONDecoder().decode(SignInLookEnvelope.self, from: data))?.look
+        rememberSignInOptions(options, look: look)
+        return options
+    }
+
+    private func rememberSignInOptions(_ options: SignInOptionsResponse, look: SignInLook?) {
+        optionsLock.lock()
+        defer { optionsLock.unlock() }
+        lastSignInOptions = options
+        lastSignInLook = look
+    }
+
+    // cachedSignInLook is the `look` of the newest answer signInOptions
+    // got: how the project asks its sign-in window to be drawn. Nil
+    // when the project sets none, or nothing was asked yet.
+    public var cachedSignInLook: SignInLook? {
+        optionsLock.lock()
+        defer { optionsLock.unlock() }
+        return lastSignInLook
+    }
+
+    // cachedSignInOptions is the newest answer signInOptions got in
+    // this client's lifetime, or nil.
+    public var cachedSignInOptions: SignInOptionsResponse? {
+        optionsLock.lock()
+        defer { optionsLock.unlock() }
+        return lastSignInOptions
+    }
+
+    // agreeToTerms finishes a sign-in that threw AuthError.termsRequired,
+    // once the person has agreed: it sends the refusal's ticket with
+    // the version they were shown (POST /v1/sessions/terms) and opens
+    // the session. Returns true when agreeing made the account.
+    //
+    // AuthError.termsVersionMismatch means the terms changed meanwhile:
+    // show the ones it carries and call again with the same ticket and
+    // the new version. AuthError.termsTicketInvalid means the ticket is
+    // used or older than 15 minutes: the person signs in again.
+    @discardableResult
+    public func agreeToTerms(ticket: String, version: String) async throws -> Bool {
+        let began = moments.next()
+        let resp: PostSessionTermsResponse = try await postJSON(
+            path: "/v1/sessions/terms",
+            body: PostSessionTermsRequest(ticket: ticket, version: version),
+            authToken: nil
+        )
+        setPendingApple(nil)
+        try await saveSession(
+            accessToken: resp.accessToken, refreshToken: resp.refreshToken,
+            expiresIn: resp.expiresIn, principalID: resp.principalId, began: began
+        )
+        return resp.created ?? false
+    }
+
+    // termsStatus says where the signed-in person stands with the
+    // project's terms (GET /v1/terms): whether a newer version waits
+    // for them, and what they last agreed to.
+    public func termsStatus() async throws -> TermsStatusResponse {
+        let data = try await authorizedAuthRequest(method: "GET", path: "v1/terms", body: nil)
+        return try decodeServer(data)
+    }
+
+    // acceptTerms records that the signed-in person agrees to version,
+    // which must be the project's current one (POST /v1/terms);
+    // otherwise it throws AuthError.termsVersionMismatch with the
+    // current terms.
+    @discardableResult
+    public func acceptTerms(version: String) async throws -> TermsStatusResponse {
+        let data = try await authorizedAuthRequest(
+            method: "POST", path: "v1/terms", body: try encodeBody(PostTermsRequest(version: version)))
+        return try decodeServer(data)
     }
 
     // handleUniversalLink inspects an incoming Universal-Link URL and,
@@ -769,13 +1273,21 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // person signed in; only an answer that the session is over (revoked,
     // expired, replayed, deleted) signs them out.
     public func getToken() async throws -> String {
-        guard let snapshot = await tokenStore.load() else {
-            throw AuthError.noSession
-        }
-        if isFresh(snapshot) {
-            return snapshot.accessToken
-        }
-        return try await refresh(rejected: nil).accessToken
+        try await currentSession().accessToken
+    }
+
+    // currentSession is the stored session, refreshed if it is time.
+    private func currentSession() async throws -> TokenSnapshot {
+        try await refresh(rejected: nil)
+    }
+
+    // renewed is the session to send a request again with after the
+    // server refused `held`. A request made for one person is never sent
+    // as another, who may have signed in meanwhile.
+    private func renewed(after held: TokenSnapshot) async throws -> TokenSnapshot {
+        let renewed = try await refresh(rejected: held.accessToken)
+        guard renewed.principalID == held.principalID else { throw AuthError.noSession }
+        return renewed
     }
 
     // authorizedData sends request with the current access token. If the
@@ -786,12 +1298,32 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // 503 E_AUTH_SESSION_CHECK_UNAVAILABLE is worth trying again later
     // and leaves the person signed in.
     public func authorizedData(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let token = try await getToken()
-        let first = try await send(request, token: token)
+        try await authorizedData(for: request, held: currentSession())
+    }
+
+    // authorizedData(for:as:) sends request only while principalID is the
+    // person signed in, and otherwise throws AuthError.signedInAsAnother
+    // with nothing sent. A sign-in can finish after its window is closed
+    // and replace the session, so an app that keeps an account's data
+    // names the account it means.
+    public func authorizedData(for request: URLRequest, as principalID: UUID) async throws -> (Data, HTTPURLResponse) {
+        let held = try await currentSession()
+        guard held.principalID == principalID else { throw AuthError.signedInAsAnother }
+        do {
+            return try await authorizedData(for: request, held: held)
+        } catch AuthError.noSession {
+            // Replaced between the refused try and the second.
+            if let now = await tokenStore.load(), now.principalID != principalID { throw AuthError.signedInAsAnother }
+            throw AuthError.noSession
+        }
+    }
+
+    private func authorizedData(for request: URLRequest, held: TokenSnapshot) async throws -> (Data, HTTPURLResponse) {
+        let first = try await send(request, token: held.accessToken)
         guard first.1.statusCode == 401 else {
             return first
         }
-        let renewed = try await refresh(rejected: token)
+        let renewed = try await renewed(after: held)
         return try await send(request, token: renewed.accessToken)
     }
 
@@ -811,6 +1343,20 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         return (data, http)
     }
 
+    // forgetSession forgets principalID's session on this device, for an
+    // app whose own server has deleted the account. Someone else signed in
+    // meanwhile stays signed in; a sign-in left at a later step (a code,
+    // the terms) starts over, whoever's it is.
+    public func forgetSession(of principalID: UUID) async {
+        guard let cleared = await tokenStore.clear(where: { $0.principalID == principalID }) else { return }
+        if let failure = cleared.failure {
+            log.error("forgetSession: clearing the keychain failed: \(String(describing: failure), privacy: .public)")
+        }
+        setPendingApple(nil)
+        await publish(nil, revision: cleared.revision)
+        await dropKept()
+    }
+
     // deleteAccount deletes the signed-in person's account (DELETE
     // /v1/principal) and signs out on this device. Every session of the
     // account ends on the server in the same step. With a grace period
@@ -819,16 +1365,21 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     public func deleteAccount() async throws -> DeleteOwnPrincipalResponse {
         // A refused token refreshes and retries: the server checks the
         // token before it changes anything.
-        let data = try await authorizedAuthRequest(method: "DELETE", path: "v1/principal", body: nil)
+        let called = moments.next()
+        let held = try await currentSession()
+        let data = try await authorizedAuthRequest(as: held, method: "DELETE", path: "v1/principal", body: nil)
         // The account is deleted and every session of it has ended on
         // the server: from here nothing may report failure.
+        // Someone else who signed in meanwhile stays signed in.
+        moments.end(before: called)
         setPendingApple(nil)
-        do {
-            try await tokenStore.clear()
-        } catch {
-            log.error("deleteAccount: clearing the keychain failed: \(String(describing: error), privacy: .public)")
+        if let cleared = await tokenStore.clear(where: { $0.principalID == held.principalID }) {
+            if let failure = cleared.failure {
+                log.error("deleteAccount: clearing the keychain failed: \(String(describing: failure), privacy: .public)")
+            }
+            await publish(nil, revision: cleared.revision)
         }
-        await MainActor.run { self.session = nil }
+        await dropKept()
         do {
             return try AuthClient.serverDecoder.decode(DeleteOwnPrincipalResponse.self, from: data)
         } catch {
@@ -859,58 +1410,95 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         snapshot.accessExpiresAt.timeIntervalSince(clock()) > config.leeway(for: snapshot.accessToken)
     }
 
-    // refresh runs one refresh at a time. Inside, it reads the stored
-    // session again: if another caller refreshed meanwhile, that session
-    // is used and nothing is sent. Sending the old refresh token instead
-    // would look like theft to the server and end the session.
-    // `rejected` is an access token the server refused; a stored session
-    // still holding it is refreshed even if it looks fresh.
+    // refresh is the stored session with a good access token. It runs
+    // one refresh at a time. Inside, it reads the stored session again:
+    // if another caller refreshed meanwhile, that session is used and
+    // nothing is sent. Sending the old refresh token instead would look
+    // like theft to the server and end the session. `rejected` is an
+    // access token the server refused; a stored session still holding it
+    // is refreshed even if it looks fresh.
     private func refresh(rejected: String?) async throws -> TokenSnapshot {
-        try await refreshActor.perform { [self] in
-            guard let current = await self.tokenStore.load() else {
+        while true {
+            guard let current = await tokenStore.load() else {
                 throw AuthError.noSession
             }
-            if self.isFresh(current) && current.accessToken != rejected {
+            if isFresh(current) && current.accessToken != rejected {
                 return current
             }
-            return try await self.performRefresh(using: current.refreshToken)
+            let renewed = try await refreshActor.perform(current.refreshToken) { [self] in
+                guard await self.tokenStore.load()?.refreshToken == current.refreshToken else { return nil }
+                return try await self.performRefresh(current)
+            }
+            if let kept = renewed?.kept {
+                return kept
+            }
+            // The stored session changed meanwhile: look again.
         }
     }
 
-    // signOut ends the session on the server and forgets it here. An
-    // access token that has expired is refreshed first, since the
-    // server takes the revocation only from a signed-in caller; a
-    // revocation the server refuses as unauthorised is tried once more
-    // after a refresh. Whatever the server answers, or if it cannot be
-    // reached, the session is forgotten on this device.
+    // signOut forgets the session here at once and then ends it on the
+    // server. The revocation works with its own copy: it refreshes an
+    // expired access token first, since the server takes a revocation
+    // only from a signed-in caller, and tries once more after a refresh
+    // where the server refuses it as unauthorised. Whatever the server
+    // answers, or if it cannot be reached, the person is signed out on
+    // this device.
+    //
+    // A sign-in called before signOut and still under way throws
+    // CancellationError and signs nobody in. One called after it is
+    // kept, also while signOut is still waiting for the server.
+    //
+    // It starts on the caller's own actor where the compiler can say so,
+    // so that its place among the sign-ins is the one it was called in.
+    #if compiler(>=6.2)
+    nonisolated(nonsending) public func signOut() async throws {
+        try await signOut(called: moments.signOut())
+    }
+    #else
     public func signOut() async throws {
+        try await signOut(called: moments.signOut())
+    }
+    #endif
+
+    private func signOut(called: Int) async throws {
         setPendingApple(nil)
-        if await tokenStore.load() != nil {
+        let taken = await tokenStore.take(at: called)
+        if let taken {
+            await publish(nil, revision: taken.revision)
+            await dropKept()
+        }
+        if let session = taken?.snapshot {
             do {
-                try await revokeOnServer()
+                try await revokeOnServer(session)
             } catch {
-                log.notice("signOut: revoke call failed; proceeding with local clear: \(String(describing: error), privacy: .public)")
+                log.notice("signOut: revoke call failed; signed out here all the same: \(String(describing: error), privacy: .public)")
             }
         }
-        try await tokenStore.clear()
-        await MainActor.run {
-            self.session = nil
+        if let failure = taken?.failure { throw failure }
+    }
+
+    // revokeOnServer revokes `taken`, a session no longer stored. It
+    // never reads or writes the stored one.
+    private func revokeOnServer(_ taken: TokenSnapshot) async throws {
+        guard !taken.refreshToken.isEmpty else { return }
+        let session = isFresh(taken) ? taken : try await renewed(taken: taken)
+        do {
+            try await postRevoke(refreshToken: session.refreshToken, access: session.accessToken)
+        } catch AuthError.unauthorized, AuthError.sessionUnconfirmed {
+            let again = try await renewed(taken: session)
+            try await postRevoke(refreshToken: again.refreshToken, access: again.accessToken)
         }
     }
 
-    // revokeOnServer revokes the stored session by its refresh token.
-    private func revokeOnServer() async throws {
-        // A fresh access token; the refresh, when one is needed, also
-        // turns the refresh token over, so the stored one is read after.
-        let access = try await getToken()
-        guard let snapshot = await tokenStore.load(), !snapshot.refreshToken.isEmpty else {
-            return
-        }
-        do {
-            try await postRevoke(refreshToken: snapshot.refreshToken, access: access)
-        } catch AuthError.unauthorized, AuthError.sessionUnconfirmed {
-            let renewed = try await refresh(rejected: access)
-            try await postRevoke(refreshToken: renewed.refreshToken, access: renewed.accessToken)
+    // renewed(taken:) refreshes a session no longer stored. A refresh of
+    // it already under way is waited for, not sent twice.
+    private func renewed(taken: TokenSnapshot) async throws -> TokenSnapshot {
+        while true {
+            let renewed = try await refreshActor.perform(taken.refreshToken) { [self] in
+                Renewed(ours: try await self.requestRefresh(of: taken), kept: nil)
+            }
+            if let renewed { return renewed.ours }
+            // The one under way had not been sent.
         }
     }
 
@@ -923,84 +1511,151 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     }
 
     public func restoreSession() async throws {
-        guard let snapshot = await tokenStore.load() else {
-            await MainActor.run { self.session = nil }
+        let stored = await tokenStore.current()
+        guard let snapshot = stored.snapshot else {
+            await publish(nil, revision: stored.revision)
             return
         }
-        let resolved: TokenSnapshot
-        if isFresh(snapshot) {
-            resolved = snapshot
-        } else {
+        if !isFresh(snapshot) {
             do {
-                resolved = try await refresh(rejected: nil)
+                _ = try await refresh(rejected: nil)
             } catch AuthError.noSession {
-                // Signed out meanwhile.
-                await MainActor.run { self.session = nil }
-                return
+                // Signed out meanwhile: read again below.
             } catch let err as AuthError where !err.endsSession {
                 // Offline, or the server is struggling: the person stays
                 // signed in, and the next getToken() refreshes.
                 log.notice("restoreSession: refresh failed, keeping the session: \(String(describing: err), privacy: .public)")
-                await publishSession(from: snapshot)
+                await publish(snapshot, revision: stored.revision)
                 throw err
             }
         }
-        await publishSession(from: resolved)
+        let now = await tokenStore.current()
+        await publish(now.snapshot, revision: now.revision)
     }
 
     // MARK: - Internal helpers
 
-    // performRefresh is the body of the singleton refresh call. It runs
-    // serialised inside RefreshActor so concurrent callers all observe
-    // the same persisted snapshot. On E_AUTH_REFRESH_REPLAY the local
-    // credential is cleared (the lineage is dead server-side; nothing
-    // we hold is usable).
-    private func performRefresh(using refreshToken: String) async throws -> TokenSnapshot {
-        let req = PostSessionRefreshRequest(refreshToken: refreshToken)
-        let resp: PostSessionRefreshResponse
+    // performRefresh refreshes the stored session and saves the answer,
+    // if it is still the stored one by then. It runs serialised inside
+    // RefreshActor so concurrent callers all observe the same persisted
+    // snapshot. On E_AUTH_REFRESH_REPLAY the local credential is cleared
+    // (the lineage is dead server-side; nothing we hold is usable).
+    private func performRefresh(_ stored: TokenSnapshot) async throws -> Renewed {
+        let ours: TokenSnapshot
         do {
-            resp = try await postJSON(path: "/v1/sessions/refresh", body: req, authToken: nil)
+            ours = try await requestRefresh(of: stored)
         } catch let err as AuthError where err.endsSession {
             // The server says this session is over. Clear it, unless
-            // another client on the same keychain (an app extension)
-            // saved a different session meanwhile. Network errors and
-            // 5xx do not land here.
-            if await tokenStore.load()?.refreshToken == refreshToken {
-                try? await tokenStore.clear()
-                await MainActor.run { self.session = nil }
+            // another session was saved meanwhile (by a sign-in, or by
+            // an app extension on the same keychain). Network errors
+            // and 5xx do not land here.
+            if let cleared = await tokenStore.clear(where: { $0.refreshToken == stored.refreshToken }) {
+                await publish(nil, revision: cleared.revision)
             }
             throw err
         }
-        guard let existing = await tokenStore.load() else {
-            // Token store cleared underneath us (e.g. concurrent
-            // signOut). Refresh succeeded server-side but the client
-            // has no principal id to bind the snapshot to — surface
-            // noSession rather than minting a phantom UUID.
-            throw AuthError.noSession
+        guard let revision = try await tokenStore.replace(stored.refreshToken, with: ours) else {
+            return Renewed(ours: ours, kept: nil)
         }
-        let now = clock()
-        let snapshot = TokenSnapshot(
-            accessToken: resp.accessToken,
-            accessExpiresAt: now.addingTimeInterval(TimeInterval(resp.expiresIn)),
-            refreshToken: resp.refreshToken,
-            principalID: existing.principalID,
-            scopes: existing.scopes
-        )
-        try await tokenStore.save(snapshot)
-        await publishSession(from: snapshot)
-        return snapshot
+        await publish(ours, revision: revision)
+        return Renewed(ours: ours, kept: ours)
     }
 
-    private func publishSession(from snapshot: TokenSnapshot) async {
-        let s = Session(
-            principalID: snapshot.principalID,
-            scopes: snapshot.scopes,
-            accessTokenExpiresAt: snapshot.accessExpiresAt
+    // requestRefresh asks the server for a new pair and touches nothing.
+    private func requestRefresh(of held: TokenSnapshot) async throws -> TokenSnapshot {
+        let resp: PostSessionRefreshResponse = try await postJSON(
+            path: "/v1/sessions/refresh", body: PostSessionRefreshRequest(refreshToken: held.refreshToken),
+            authToken: nil)
+        return TokenSnapshot(
+            accessToken: resp.accessToken,
+            accessExpiresAt: clock().addingTimeInterval(TimeInterval(resp.expiresIn)),
+            refreshToken: resp.refreshToken,
+            principalID: held.principalID,
+            scopes: held.scopes
         )
-        await MainActor.run {
-            self.session = s
+    }
+
+    // publish shows the store's state at `revision`. Two changes can
+    // reach the main actor in the other order than they were made: the
+    // older one is then dropped.
+    @MainActor
+    private func publish(_ snapshot: TokenSnapshot?, revision: Int) {
+        guard revision >= shownRevision else { return }
+        shownRevision = revision
+        session = snapshot.map {
+            Session(
+                principalID: $0.principalID, scopes: $0.scopes, accessTokenExpiresAt: $0.accessExpiresAt)
         }
     }
+
+    // MARK: - A sign-in whose window closed by itself
+
+    // keep holds a sign-in for the next opening of the window: a menu
+    // bar app's window closes as the browser comes forward, and what
+    // the sign-in then needs from the person, or what went wrong, would
+    // be lost with it. It is let go after keptLifetime, by a sign-out,
+    // and by another sign-in.
+    @MainActor
+    internal func keep(_ window: AuthScreenViewModel) {
+        if kept !== window { dropKept() }
+        kept = window
+        keptExpiry?.cancel()
+        let lifetime = keptLifetime
+        keptExpiry = Task { [weak self, weak window] in
+            try? await Task.sleep(for: lifetime, clock: .continuous)
+            if window?.isRedeeming == true {
+                // Its answer is on its way: once more, and no longer.
+                try? await Task.sleep(for: lifetime, clock: .continuous)
+            }
+            guard !Task.isCancelled else { return }
+            self?.dropKept()
+        }
+    }
+
+    // keptWindow is the one kept, if there is one.
+    @MainActor
+    internal var keptWindow: AuthScreenViewModel? { kept }
+
+    // release lets `window` go without ending it: it is on screen again,
+    // or finished.
+    @MainActor
+    internal func release(_ window: AuthScreenViewModel) {
+        guard kept === window else { return }
+        keptExpiry?.cancel()
+        keptExpiry = nil
+        kept = nil
+    }
+
+    @MainActor
+    internal func dropKept(for other: AuthScreenViewModel? = nil) {
+        guard let window = kept, window !== other else { return }
+        release(window)
+        window.dropped()
+    }
+
+    // opened publishes the session `attempt` opened (nil: a call of the
+    // app's own). False, and nothing published, when that sign-in has
+    // been let go. A kept sign-in that did not open it is overtaken.
+    @MainActor
+    private func opened(_ snapshot: TokenSnapshot, revision: Int, by attempt: SignInAttempt?) -> Bool {
+        if attempt?.isDropped == true { return false }
+        if revision >= shownRevision { openedBy = attempt }
+        publish(snapshot, revision: revision)
+        if let kept, kept.attempt !== attempt { dropKept() }
+        return true
+    }
+
+    // session(openedBy:) is the session a window's sign-in opened, while
+    // it is still the one signed in.
+    @MainActor
+    internal func session(openedBy attempt: SignInAttempt) -> Session? {
+        openedBy === attempt ? session : nil
+    }
+
+    // signInMoment and wasSignedOut tell the window whether someone
+    // signed out while a sheet that is not gkit's (Google's) was up.
+    internal func signInMoment() -> Int { moments.next() }
+    internal func wasSignedOut(since moment: Int) -> Bool { moments.hasEnded(moment) }
 
     // MARK: - HTTP
 
@@ -1011,7 +1666,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     private func postJSON<Req: Encodable, Resp: Decodable>(
         path: String,
         body: Req,
-        authToken: String?
+        authToken: String?,
+        headers: [String: String] = [:]
     ) async throws -> Resp {
         var url = config.baseURL
         url.appendPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
@@ -1024,6 +1680,9 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         try config.applyProjectKey(to: &request)
         if let authToken {
             request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
         }
         do {
             let enc = JSONEncoder()
@@ -1051,8 +1710,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
                 throw AuthError.decode(message: "\(error)")
             }
         }
-        let problem = decodeProblemCode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"))
-        throw AuthErrorMapper.map(status: http.statusCode, code: problem)
+        throw AuthClient.refusal(http, data)
     }
 
     // postJSONIgnoringResponse posts the JSON-encoded body and discards
@@ -1097,14 +1755,25 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         if (200..<300).contains(http.statusCode) {
             return
         }
-        let problem = decodeProblemCode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"))
-        throw AuthErrorMapper.map(status: http.statusCode, code: problem)
+        throw AuthClient.refusal(http, data)
     }
 
-    private func decodeProblemCode(_ data: Data, contentType: String?) -> String? {
-        let isProblem = contentType?.lowercased().contains("application/problem+json") ?? false
-        guard isProblem, !data.isEmpty else { return nil }
-        return (try? JSONDecoder().decode(ProblemDocument.self, from: data))?.code
+    // refusal is the AuthError of a non-2xx answer: its problem code,
+    // the data of a terms refusal, and Retry-After on a 429.
+    internal static func refusal(_ http: HTTPURLResponse, _ data: Data) -> AuthError {
+        AuthErrorMapper.map(
+            status: http.statusCode,
+            body: data,
+            contentType: http.value(forHTTPHeaderField: "Content-Type"),
+            retryAfter: http.value(forHTTPHeaderField: "Retry-After")
+        )
+    }
+
+    // termsHeaders is the Gk-Terms-Agreed header for a sign-in by a
+    // person who ticked the terms, or nothing.
+    internal static func termsHeaders(_ version: String?) -> [String: String] {
+        guard let version, !version.isEmpty else { return [:] }
+        return [termsAgreedHeader: version]
     }
 }
 

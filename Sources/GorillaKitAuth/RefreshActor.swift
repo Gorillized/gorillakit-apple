@@ -1,5 +1,12 @@
 import Foundation
 
+// Renewed is what one refresh gave: `ours`, the pair the server sent,
+// and `kept`, the same where it was saved as the stored session.
+internal struct Renewed: Sendable {
+    let ours: TokenSnapshot
+    let kept: TokenSnapshot?
+}
+
 // Stampede-serialised refresh coordination. N concurrent getToken()
 // callers that observe a near-expiry access token must produce exactly
 // one /v1/sessions/refresh round-trip; subsequent callers wait on the
@@ -10,26 +17,25 @@ import Foundation
 // inside a non-Sendable type would otherwise produce a Sendable warning
 // at the await boundary.
 //
-// The actor is deliberately not opinionated about the *result* of the
-// refresh — it stores `Task<TokenSnapshot, Error>` so callers can map
-// the snapshot onto whatever shape they need (token alone, full
-// session, etc.).
+// The round-trips are told apart by the refresh token they send: a
+// sign-out still refreshing the session it ends must not be waited for
+// by the session opened after it.
 internal actor RefreshActor {
-    private var inFlight: Task<TokenSnapshot, Error>?
+    private var inFlight: [String: Task<Renewed?, Error>] = [:]
 
-    // perform either joins the in-flight refresh task or starts a new
+    // perform either joins the refresh of this token in flight or starts
     // one. The work closure is invoked exactly once per refresh window;
-    // racing callers all observe the same returned TokenSnapshot or the
-    // same error.
-    func perform(work: @Sendable @escaping () async throws -> TokenSnapshot) async throws -> TokenSnapshot {
-        if let existing = inFlight {
+    // racing callers all observe the same result or the same error. Nil
+    // says the token was no longer the stored one and nothing was sent.
+    func perform(
+        _ refreshToken: String, work: @Sendable @escaping () async throws -> Renewed?
+    ) async throws -> Renewed? {
+        if let existing = inFlight[refreshToken] {
             return try await existing.value
         }
-        let task = Task<TokenSnapshot, Error> {
-            try await work()
-        }
-        inFlight = task
-        defer { inFlight = nil }
+        let task = Task { try await work() }
+        inFlight[refreshToken] = task
+        defer { inFlight[refreshToken] = nil }
         return try await task.value
     }
 }
