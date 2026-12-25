@@ -5,7 +5,8 @@ import SwiftUI
 // AuthScreen is the sign-in window: one view an app presents (see
 // `View.gkSignIn` for the one-line way) that carries a person from
 // "Sign in" to a session. It draws the step the view model is on, as
-// a card centred in the space it is given.
+// a card centred in the space it is given, or, presented on an iPhone,
+// alone in the system's bottom sheet.
 //
 // There are two layouts (AuthScreenLayout). `circles`, the default,
 // is a small card the size of a credit card: the step's title at the
@@ -30,6 +31,9 @@ public struct AuthScreen: View {
     // floating: the card is a window of its own (the Mac's panel) and
     // throws a shadow.
     private var floating = false
+    // sheet: the window stands in the iPhone's bottom sheet: no card, no
+    // dim, and as tall as its step.
+    private var sheet = false
     // link: how the presenter cancels the window from outside.
     private var link: WindowLink?
     @Environment(\.colorScheme) private var scheme
@@ -124,6 +128,15 @@ public struct AuthScreen: View {
         return copy
     }
 
+    // inBottomSheet is the window as an iPhone presents it: the step
+    // alone, on the ground of the system's sheet, which asks it for its
+    // height (WindowLink.sheetWants).
+    internal func inBottomSheet(_ sheet: Bool = true) -> AuthScreen {
+        var copy = self
+        copy.sheet = sheet
+        return copy
+    }
+
     // showsCredit: the "Powered by gkit" line hangs under the card.
     // Only on the first screen (the one screen of circles; classic's
     // Sign in and Sign up views), and not where the app or the project
@@ -144,63 +157,18 @@ public struct AuthScreen: View {
     }
 
     public var body: some View {
-        let look = theme.resolving(viewModel.look)
+        let resolved = theme.resolving(viewModel.look)
+        let look = sheet && AuthScreen.onGlass(resolved, scheme) ? resolved.onGlass() : resolved
         let layout = look.effectiveLayout
         let live = StepSnapshot(id: viewModel.stepID, state: viewModel.state)
         // Changes inside a step draw at once; a change of step waits
         // for the card's turn.
         let drawn = shown.flatMap { $0.id == live.id ? nil : $0 } ?? live
-        // short: a phone held on its side.
-        let short = verticalSizeClass == .compact
-        GeometryReader { geo in
-            let compact = WindowCard.compact(width: geo.size.width, short: short)
-            let width = WindowCard.width(layout, short: short, in: geo.size.width)
-            let minHeight = WindowCard.minHeight(
-                layout, compact: compact, width: width, available: geo.size.height)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    let credit = AuthScreen.showsCredit(step: live.id, layout: layout, theme: look)
-                    CardPlace(
-                        fixedHeight: layout == .circles ? minHeight : nil, available: geo.size.height,
-                        countsUnder: credit
-                    ) {
-                        CardBox(
-                            minHeight: minHeight, width: width, angle: angle, floating: floating,
-                            fades: !flips(layout)
-                        ) {
-                            step(drawn, layout: layout)
-                                .id(drawn.id)
-                        }
-                        // The line under the card fades with the
-                        // change of step; it does not turn with the card.
-                        GkitCredit(onDim: dimmed || floating)
-                            .opacity(credit ? 1 : 0)
-                            .allowsHitTesting(credit)
-                            .disabled(!credit)
-                            .accessibilityHidden(!credit)
-                            .animation(.easeInOut(duration: WindowStyle.fade), value: credit)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .environment(\.authScreenCompact, compact)
-                    .environment(\.authScreenReveal) { id in
-                        // After the keyboard has come up.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(350))
-                            withAnimation(.easeInOut(duration: WindowStyle.motion)) {
-                                proxy.scrollTo(id, anchor: .bottom)
-                            }
-                        }
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                #if canImport(UIKit)
-                .scrollDismissesKeyboard(.interactively)
-                #endif
-            }
-        }
-        .background {
-            if dimmed {
-                Color.black.opacity(look.resolved(scheme) == .dark ? 0.6 : 0.34).ignoresSafeArea()
+        Group {
+            if sheet {
+                sheetBody(drawn, layout: layout, look: look)
+            } else {
+                cardBody(drawn, live: live, layout: layout, look: look)
             }
         }
         .environment(\.authScreenTheme, look)
@@ -230,6 +198,119 @@ public struct AuthScreen: View {
         .task {
             if loadsOptions {
                 await viewModel.loadOptions()
+            }
+        }
+    }
+
+    // reveal scrolls a part of the step above the keyboard, after it has
+    // come up.
+    private static func reveal(_ proxy: ScrollViewProxy) -> @MainActor (String) -> Void {
+        { id in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation(.easeInOut(duration: WindowStyle.motion)) {
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    // glassTint is how much of the card's colour lies on the glass: the
+    // grey words stay readable over a strong colour of the app's behind it.
+    static func glassTint(dark: Bool) -> Double { dark ? 0.7 : 0.55 }
+
+    // onGlass: the sheet keeps the system's own glass as its ground, from
+    // iOS 26. A theme with a ground of its own colour gets that colour.
+    static func onGlass(_ theme: AuthScreenTheme, _ scheme: ColorScheme) -> Bool {
+        #if os(iOS)
+        guard #available(iOS 26, *) else { return false }
+        let plain: AuthScreenPalette = theme.resolved(scheme) == .dark ? .standardDark : .standardLight
+        return theme.palette(for: scheme).sheet == plain.sheet
+        #else
+        return false
+        #endif
+    }
+
+    // sheetBody is the window in the iPhone's bottom sheet. It scrolls
+    // only where the step is taller than the screen leaves room for.
+    private func sheetBody(
+        _ drawn: StepSnapshot, layout: AuthScreenLayout, look: AuthScreenTheme
+    ) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                SheetStep(credit: AuthScreen.showsCredit(step: drawn.id, layout: layout, theme: look)) {
+                    step(drawn, layout: layout)
+                        .id(drawn.id)
+                }
+                .onGeometryChange(for: SheetWants.self) { geo in
+                    SheetWants(
+                        height: geo.size.height.rounded(.up), held: viewModel.holdsSheet,
+                        dark: look.resolved(scheme) == .dark,
+                        forced: look.appearance != .system)
+                } action: { wants in
+                    link?.sheetWants?(wants)
+                }
+                .environment(\.authScreenReveal, AuthScreen.reveal(proxy))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            #if canImport(UIKit)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
+        }
+        .background {
+            look.palette(for: scheme).sheet
+                .opacity(AuthScreen.onGlass(look, scheme) ? AuthScreen.glassTint(dark: look.resolved(scheme) == .dark) : 1)
+                .ignoresSafeArea()
+        }
+        .environment(\.authScreenCompact, true)
+    }
+
+    private func cardBody(
+        _ drawn: StepSnapshot, live: StepSnapshot, layout: AuthScreenLayout, look: AuthScreenTheme
+    ) -> some View {
+        // short: a phone held on its side.
+        let short = verticalSizeClass == .compact
+        return GeometryReader { geo in
+            let compact = WindowCard.compact(width: geo.size.width, short: short)
+            let width = WindowCard.width(layout, short: short, in: geo.size.width)
+            let minHeight = WindowCard.minHeight(
+                layout, compact: compact, width: width, available: geo.size.height)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    let credit = AuthScreen.showsCredit(step: live.id, layout: layout, theme: look)
+                    CardPlace(
+                        fixedHeight: layout == .circles ? minHeight : nil, available: geo.size.height,
+                        countsUnder: credit
+                    ) {
+                        CardBox(
+                            minHeight: minHeight, width: width, angle: angle, floating: floating,
+                            fades: !flips(layout)
+                        ) {
+                            step(drawn, layout: layout)
+                                .id(drawn.id)
+                        }
+                        // The line under the card fades with the
+                        // change of step; it does not turn with the card.
+                        GkitCredit(onDim: dimmed || floating)
+                            .opacity(credit ? 1 : 0)
+                            .allowsHitTesting(credit)
+                            .disabled(!credit)
+                            .accessibilityHidden(!credit)
+                            .animation(.easeInOut(duration: WindowStyle.fade), value: credit)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .environment(\.authScreenCompact, compact)
+                    .environment(\.authScreenReveal, AuthScreen.reveal(proxy))
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                #if canImport(UIKit)
+                .scrollDismissesKeyboard(.interactively)
+                #endif
+            }
+        }
+        .background {
+            if dimmed {
+                Color.black.opacity(look.resolved(scheme) == .dark ? 0.6 : 0.34).ignoresSafeArea()
             }
         }
     }
@@ -320,6 +401,40 @@ public struct AuthScreen: View {
 struct StepSnapshot: Equatable {
     let id: String
     let state: AuthScreenViewModel.State
+}
+
+// SheetStep is a step as the bottom sheet holds it, with the "Powered by
+// gkit" line under it on the first screen. A new step fades in where the
+// one before was: that one goes at once, so the sheet moves straight to
+// the new step's height.
+private struct SheetStep<Content: View>: View {
+    let credit: Bool
+    @ViewBuilder var content: () -> Content
+    private var style = WindowStyle()
+
+    init(credit: Bool, @ViewBuilder content: @escaping () -> Content) {
+        self.credit = credit
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                content()
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+            if credit {
+                GkitCredit(onDim: false, inSheet: true)
+                    .padding(.top, 14)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, style.cardPadH)
+        // Under the sheet's grabber.
+        .padding(.top, 20)
+        .padding(.bottom, 14)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 // CardBox is the card itself: the step on the card's ground, with the

@@ -315,6 +315,24 @@ public struct AuthScreenPalette: Equatable, Sendable {
     @available(*, deprecated, renamed: "standardDark")
     public static var ledgerDark: AuthScreenPalette { standardDark }
 
+    // onGlass is the palette on the system's glass, whose grey changes
+    // with what is behind it: fields, circles and lines that keep their
+    // standard colours are drawn see-through instead, so they stand out
+    // from it whatever it is.
+    func onGlass(dark: Bool) -> AuthScreenPalette {
+        let standard: AuthScreenPalette = dark ? .standardDark : .standardLight
+        var copy = self
+        // Darker than the glass in light, lighter in dark.
+        if fill == standard.fill { copy.fill = standard.ink.opacity(dark ? 0.14 : 0.1) }
+        // The greys are stronger, to be read over an app of the other
+        // shade: a light sheet over a black app, a dark one over a white.
+        let grey = AuthScreenPalette.hex(dark ? 0xD1D1D6 : 0x454B57)
+        if muted == standard.muted { copy.muted = grey }
+        if faint == standard.faint { copy.faint = grey }
+        if hairline == standard.hairline { copy.hairline = standard.ink.opacity(dark ? 0.22 : 0.16) }
+        return copy
+    }
+
     // hex makes an sRGB colour from 0xRRGGBB.
     public static func hex(_ rgb: UInt32) -> Color {
         Color(
@@ -337,6 +355,16 @@ public extension EnvironmentValues {
     var authScreenTheme: AuthScreenTheme {
         get { self[AuthScreenThemeKey.self] }
         set { self[AuthScreenThemeKey.self] = newValue }
+    }
+}
+
+extension AuthScreenTheme {
+    // onGlass is the theme in the iPhone's sheet of glass.
+    func onGlass() -> AuthScreenTheme {
+        var copy = self
+        copy.light = light.onGlass(dark: false)
+        copy.dark = dark.onGlass(dark: true)
+        return copy
     }
 }
 

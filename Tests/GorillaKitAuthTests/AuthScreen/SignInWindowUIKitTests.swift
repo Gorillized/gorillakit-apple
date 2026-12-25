@@ -168,27 +168,113 @@ final class SignInWindowUIKitTests: XCTestCase {
 
     func testTheHostReadsHowItIsShown() {
         typealias Host = AuthScreenUIHostController
-        XCTAssertEqual(Host.setting(presented: true, hasParent: false, style: .overFullScreen), .overApp)
-        XCTAssertEqual(Host.setting(presented: true, hasParent: false, style: .pageSheet), .sheet)
-        XCTAssertEqual(Host.setting(presented: true, hasParent: true, style: .overFullScreen), .embedded)
-        XCTAssertEqual(Host.setting(presented: false, hasParent: true, style: .overFullScreen), .embedded)
-        XCTAssertEqual(Host.setting(presented: false, hasParent: false, style: .overFullScreen), .embedded)
+        XCTAssertEqual(Host.setting(presented: true, hasParent: false, style: .overFullScreen, phone: false), .overApp)
+        XCTAssertEqual(Host.setting(presented: true, hasParent: false, style: .pageSheet, phone: false), .sheet)
+        XCTAssertEqual(Host.setting(presented: true, hasParent: false, style: .pageSheet, phone: true), .bottomSheet)
+        XCTAssertEqual(Host.setting(presented: true, hasParent: true, style: .pageSheet, phone: true), .embedded)
+        XCTAssertEqual(Host.setting(presented: true, hasParent: true, style: .overFullScreen, phone: false), .embedded)
+        XCTAssertEqual(Host.setting(presented: false, hasParent: true, style: .overFullScreen, phone: false), .embedded)
+        XCTAssertEqual(Host.setting(presented: false, hasParent: false, style: .overFullScreen, phone: false), .embedded)
     }
 
-    // Presented as it is made, the host is over the app, clear, and
-    // can always be closed: with no onCancel it dismisses itself.
-    func testPresentedTheHostIsOverTheAppAndClosesItself() {
+    // Presented as it is made on an iPhone, the host is in the bottom
+    // sheet and can always be closed: with no onCancel it dismisses
+    // itself.
+    func testPresentedTheHostIsInTheBottomSheetAndClosesItself() throws {
+        try XCTSkipUnless(BottomSheet.fits, "an iPad shows the card over the app")
         let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in })
-        XCTAssertEqual(host.modalPresentationStyle, .overFullScreen)
+        XCTAssertEqual(host.modalPresentationStyle, .pageSheet)
         root.present(host, animated: false)
         spin(0.3)
-        XCTAssertEqual(host.settled, .overApp)
-        XCTAssertEqual(host.view.backgroundColor, .clear)
-        XCTAssertTrue(host.viewModel.closes, "nothing swipes it away: it needs its X")
+        XCTAssertEqual(host.settled, .bottomSheet)
+        XCTAssertTrue(host.viewModel.closes, "its steps need their X")
 
         host.viewModel.cancel()
         spin(1.0)
         XCTAssertNil(root.presentedViewController)
+    }
+
+    // An app may still have it over the app, as on an iPad.
+    func testTheHostCanStillStandOverTheApp() {
+        let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in })
+        host.modalPresentationStyle = .overFullScreen
+        root.present(host, animated: false)
+        spin(0.3)
+        XCTAssertEqual(host.settled, .overApp)
+        XCTAssertEqual(host.view.backgroundColor, .clear)
+        XCTAssertFalse(host.presentationController is UISheetPresentationController, "it is in a sheet all the same")
+        XCTAssertEqual(host.view.bounds.height, window.bounds.height)
+        XCTAssertFalse(host.isModalInPresentation)
+    }
+
+    // The app dismisses what it presented, so the sheet does not close
+    // by itself: a second dismissal would take the app's own screen.
+    func testASwipeOnTheHostIsItsX() throws {
+        try XCTSkipUnless(BottomSheet.fits)
+        var cancelled = 0
+        let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in }, onCancel: { cancelled += 1 })
+        root.present(host, animated: false)
+        spin(0.3)
+        XCTAssertTrue(host.isModalInPresentation)
+        let sheet = try XCTUnwrap(host.sheetPresentationController)
+        sheet.delegate?.presentationControllerDidAttemptToDismiss?(sheet)
+        XCTAssertEqual(cancelled, 1)
+        XCTAssertTrue(root.presentedViewController === host, "the app closes it")
+    }
+
+    // MARK: - The bottom sheet
+
+    func testTheSheetIsAsTallAsItsStep() throws {
+        let link = WindowLink()
+        let host = UIViewController()
+        let bottom = BottomSheet(link: link)
+        bottom.hold(host)
+        root.present(host, animated: false)
+        spin(0.5)
+        var tall: [CGFloat] = []
+        for height in [300.0, 420.0, 5000.0] as [CGFloat] {
+            link.sheetWants?(SheetWants(height: height, held: false))
+            spin(0.8)
+            tall.append(host.view.bounds.height - host.view.safeAreaInsets.bottom)
+        }
+        XCTAssertEqual(tall[0], 300, accuracy: 2)
+        XCTAssertEqual(tall[1], 420, accuracy: 2)
+        XCTAssertLessThan(tall[2], window.bounds.height, "no taller than the screen")
+        XCTAssertFalse(host.isModalInPresentation)
+        link.sheetWants?(SheetWants(height: 300, held: true))
+        XCTAssertTrue(host.isModalInPresentation, "the recovery codes are not swiped away")
+    }
+
+    // A swipe closes the window as its X does, once; dismissed by the
+    // app, the window is gone and nobody pressed its X.
+    func testASwipeOnTheSheetIsAnX() {
+        final class Flag: ObservableObject { @Published var shown = true }
+        struct Screen: View {
+            @ObservedObject var flag: Flag
+            let link: WindowLink
+            var body: some View {
+                Color.clear.background {
+                    DialogPresenter(isPresented: $flag.shown, link: link, sheet: true) { Text("window") }
+                }
+            }
+        }
+        for swipes in [true, false] {
+            let flag = Flag(), link = WindowLink()
+            var said: [String] = []
+            link.cancel = { said.append("cancel") }
+            link.gone = { said.append("gone") }
+            let under = UIHostingController(rootView: Screen(flag: flag, link: link))
+            window.rootViewController = under
+            waits { under.presentedViewController != nil }
+            spin(0.8)
+            if swipes, let sheet = under.presentedViewController?.sheetPresentationController {
+                sheet.delegate?.presentationControllerWillDismiss?(sheet)
+            }
+            under.dismiss(animated: false)
+            waits { !flag.shown }
+            XCTAssertFalse(flag.shown)
+            XCTAssertEqual(said, swipes ? ["cancel", "gone"] : ["gone"])
+        }
     }
 
     // With onCancel the X is the app's.
@@ -202,15 +288,62 @@ final class SignInWindowUIKitTests: XCTestCase {
         XCTAssertTrue(root.presentedViewController === host, "the app closes it, not the host")
     }
 
-    // In a sheet it stands on the sheet's ground, without the dim.
-    func testInASheetTheHostHasAGroundOfItsOwn() {
+    // In a full-screen cover it stands on a ground of its own, without
+    // the dim.
+    func testInACoverTheHostHasAGroundOfItsOwn() {
         let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in })
-        host.modalPresentationStyle = .pageSheet
+        host.modalPresentationStyle = .fullScreen
         root.present(host, animated: false)
         spin(0.3)
         XCTAssertEqual(host.settled, .sheet)
         XCTAssertEqual(host.view.backgroundColor, .systemGroupedBackground)
         XCTAssertTrue(host.viewModel.closes)
+        XCTAssertFalse(host.presentationController is UISheetPresentationController)
+    }
+
+    // In a navigation controller the app presents, a swipe closes the
+    // app's sheet as it always did.
+    func testInAPresentedNavigationControllerASwipeStillCloses() {
+        let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in })
+        let navigation = UINavigationController(rootViewController: host)
+        root.present(navigation, animated: false)
+        spin(0.3)
+        XCTAssertEqual(host.settled, .embedded)
+        XCTAssertFalse(navigation.isModalInPresentation)
+    }
+
+    // Kept by the app and presented again, it is the same sheet; shown
+    // another way next, nothing of the sheet is left on it.
+    func testTheHostIsTheSameSheetEachTime() throws {
+        try XCTSkipUnless(BottomSheet.fits)
+        let host = AuthScreenUIHostController(auth: makeClient(), onComplete: { _ in })
+        for time in 1...2 {
+            root.present(host, animated: false)
+            spin(0.5)
+            let sheet = try XCTUnwrap(host.sheetPresentationController)
+            XCTAssertEqual(sheet.detents.map(\.identifier.rawValue), ["gk.step"], "time \(time)")
+            XCTAssertTrue(sheet.prefersGrabberVisible)
+            XCTAssertNotNil(sheet.delegate)
+            XCTAssertLessThan(host.view.bounds.height, window.bounds.height * 0.8)
+            // The device's light or dark stays the device's.
+            XCTAssertEqual(host.overrideUserInterfaceStyle, .unspecified)
+            root.dismiss(animated: false)
+            spin(0.5)
+        }
+        host.modalPresentationStyle = .overFullScreen
+        root.present(host, animated: false)
+        spin(0.3)
+        XCTAssertEqual(host.settled, .overApp)
+        XCTAssertFalse(host.isModalInPresentation)
+    }
+
+    func testAThemeThatForcesDarkDarkensTheHostsSheet() throws {
+        try XCTSkipUnless(BottomSheet.fits)
+        let host = AuthScreenUIHostController(
+            auth: makeClient(), theme: AuthScreenTheme(appearance: .dark), onComplete: { _ in })
+        root.present(host, animated: false)
+        spin(0.5)
+        XCTAssertEqual(host.overrideUserInterfaceStyle, .dark)
     }
 
     // Pushed, it fills its place and has an X only with onCancel.

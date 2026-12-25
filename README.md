@@ -8,7 +8,7 @@ Read-only mirror of [`Gorillized/gorillakit`](https://github.com/Gorillized/gori
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Gorillized/gorillakit-apple", from: "0.7.0"),
+    .package(url: "https://github.com/Gorillized/gorillakit-apple", from: "0.8.0"),
 ],
 targets: [
     .target(
@@ -23,8 +23,8 @@ targets: [
 
 ## Provenance
 
-- Synced from monorepo commit `25d82ece189dcd0cf441b37ea30afc4a7375d9f5` at `2026-12-25T04:03:58Z`.
-- Tag: [`v0.7.0`](https://github.com/Gorillized/gorillakit-apple/releases/tag/v0.7.0)
+- Synced from monorepo commit `2cfe02845bd891159dc4c855395ae7317f5d342e` at `2026-12-25T05:26:27Z`.
+- Tag: [`v0.8.0`](https://github.com/Gorillized/gorillakit-apple/releases/tag/v0.8.0)
 - Publish workflow: `.github/workflows/apple-publish.yml` in the source monorepo.
 
 ## Surface

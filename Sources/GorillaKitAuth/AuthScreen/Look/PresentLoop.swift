@@ -71,6 +71,21 @@ final class WindowLink {
     // the card: a sign-in under way waits for the next opening, and the
     // app hears nothing.
     var leftByItself: (() -> Void)?
+    // sheetWants: what the window asks of the iPhone's bottom sheet, as
+    // its step changes.
+    var sheetWants: ((SheetWants) -> Void)?
+}
+
+// SheetWants is how tall the step in the bottom sheet is, without the
+// screen's own bottom inset, whether a swipe down must not close it
+// (`held`): what it shows cannot be come back to, whether the window is
+// drawn dark, for the system's part of the sheet to match, and whether
+// that is the theme's choice, not the device's (`forced`).
+struct SheetWants: Equatable {
+    var height: CGFloat
+    var held: Bool
+    var dark = false
+    var forced = false
 }
 
 #if os(macOS) && canImport(AppKit)

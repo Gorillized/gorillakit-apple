@@ -385,6 +385,31 @@ final class SignInWindowLookTests: XCTestCase {
         XCTAssertEqual(LastUsedStore(config: config, defaults: defaults).method, .apple)
     }
 
+    // A swipe on a sheet the app closes is the X. On the last steps,
+    // which have none, it is their Done: after onComplete the app never
+    // hears onCancel.
+    func testASwipeOnTheLastStepsIsTheirDone() async {
+        URLProtocolStub.reset { _ in .init(statusCode: 200, data: self.sessionOK()) }
+        var said: [String] = []
+        let vm = makeViewModel(
+            methods: [.apple], onComplete: { _ in said.append("complete") }, onCancel: { said.append("cancel") })
+        vm.hostClose = { said.append("close") }
+        vm.setStateForTesting(.agentDone(.denied))
+        vm.swipedAway()
+        XCTAssertEqual(said, ["cancel"], "nobody is signed in")
+
+        said = []
+        vm.setStateForTesting(.entry)
+        await vm.signInWithApple()
+        guard case .signedIn = vm.state else { return XCTFail("state is \(vm.state)") }
+        vm.swipedAway()
+        XCTAssertEqual(said, ["complete", "close"])
+
+        XCTAssertFalse(vm.holdsSheet)
+        vm.setStateForTesting(.mfaEnrolDone(recoveryCodes: ["A"]))
+        XCTAssertTrue(vm.holdsSheet)
+    }
+
     // The way last used is the big button, and leaves the circles; the
     // others keep their order. The email stays a field.
     func testTheWayLastUsedLeavesTheRowOfCircles() {
@@ -506,7 +531,9 @@ final class SignInWindowLookTests: XCTestCase {
     private func makeViewModel(
         methods: Set<FactorKind>? = nil,
         order: [AuthScreenMethod]? = nil,
-        google: Bool = false
+        google: Bool = false,
+        onComplete: @escaping (Session) -> Void = { _ in },
+        onCancel: (() -> Void)? = nil
     ) -> AuthScreenViewModel {
         let client = AuthClient(
             config: config, urlSession: URLProtocolStub.makeSession(), appleDriver: FakeAppleDriver(),
@@ -516,7 +543,7 @@ final class SignInWindowLookTests: XCTestCase {
             google: google ? { _ in GoogleCredential(idToken: "t") } : nil,
             uptime: { Date().timeIntervalSinceReferenceDate },
             defaults: defaults,
-            onComplete: { _ in }, onCancel: nil)
+            onComplete: onComplete, onCancel: onCancel)
     }
 
     private nonisolated func sessionOK() -> Data {

@@ -1299,13 +1299,16 @@ struct GkitCredit: View {
     // onDim: the line stands on the dimmed app, where it is white;
     // otherwise on the app's own ground, in the system's text colours.
     let onDim: Bool
+    // inSheet: at the foot of the iPhone's sheet, in the window's grey.
+    var inSheet = false
     private var style = WindowStyle()
     @Environment(\.openURL) private var openURL
 
     static let url = URL(string: "https://gkit.dev")!
 
-    init(onDim: Bool) {
+    init(onDim: Bool, inSheet: Bool = false) {
         self.onDim = onDim
+        self.inSheet = inSheet
     }
 
     // On the dim the words are white at wordsOpacity on a soft dark
@@ -1353,7 +1356,7 @@ struct GkitCredit: View {
         let colours = GkitCredit.colours(onDim: onDim)
         return HStack(alignment: .center, spacing: style.capped(5)) {
             Text(AuthScreenStrings.creditPoweredBy)
-                .foregroundStyle(colours.words)
+                .foregroundStyle(inSheet ? style.palette.muted : colours.words)
             HStack(alignment: .center, spacing: style.capped(4)) {
                 GkitMark()
                     .frame(height: style.capped(14))

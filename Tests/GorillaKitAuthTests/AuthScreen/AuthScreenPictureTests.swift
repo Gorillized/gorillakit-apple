@@ -82,6 +82,59 @@ final class AuthScreenPictureTests: XCTestCase {
         }
     }
 
+    // The iPhone's bottom sheet: every step draws in it and says how
+    // tall it is, which is the sheet's height.
+    func testEveryStepSaysHowTallItsSheetIs() throws {
+        for layout in AuthScreenLayout.allCases {
+            for dark in [false, true] {
+                var heights: [String: CGFloat] = [:]
+                var drawn: [(String, Data)] = []
+                for item in AuthScreenGallery.items {
+                    var wants: SheetWants?
+                    let link = WindowLink()
+                    link.sheetWants = { wants = $0 }
+                    let screen = AuthScreenGallery.screen(item, theme: theme(layout, dark: dark))
+                        .linked(link).inBottomSheet()
+                    let png = try draw(screen, size: Self.phone, dark: dark)
+                    XCTAssertGreaterThan(try inkedPixels(png), Self.leastInk, "\(item.name) drew nothing")
+                    let height = try XCTUnwrap(wants, "\(item.name) says nothing of its height").height
+                    XCTAssertGreaterThan(height, 120, item.name)
+                    heights[item.name] = height
+                    drawn.append((item.name, png))
+                }
+                if layout == .circles {
+                    // Above the keyboard of the smallest phone (667 points
+                    // tall, 260 of them the keyboard) the code step fits.
+                    let code = heights.filter { $0.key.hasPrefix("code") }
+                    XCTAssertFalse(code.isEmpty)
+                    for (name, height) in code { XCTAssertLessThan(height, 380, name) }
+                }
+                guard let folder else { continue }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for (index, start) in stride(from: 0, to: drawn.count, by: 8).enumerated() {
+                    let part = Array(drawn[start..<min(start + 8, drawn.count)])
+                    try contactSheet(part, size: Self.phone, columns: 4).write(to: folder.appendingPathComponent(
+                        "bottom-\(layout.rawValue)-\(dark ? "dark" : "light")-\(index + 1).png"))
+                }
+            }
+        }
+    }
+
+    // On glass the standard greys turn see-through; an app's own stay.
+    func testOnGlassOnlyTheStandardGreysChange() {
+        let glass = AuthScreenTheme.default.onGlass()
+        XCTAssertNotEqual(glass.light.fill, AuthScreenPalette.standardLight.fill)
+        XCTAssertNotEqual(glass.dark.hairline, AuthScreenPalette.standardDark.hairline)
+        XCTAssertEqual(glass.light.ink, AuthScreenPalette.standardLight.ink)
+        XCTAssertEqual(glass.dark.sheet, AuthScreenPalette.standardDark.sheet)
+        var own = AuthScreenPalette.standardLight
+        own.fill = .red
+        own.hairline = .green
+        own.faint = .blue
+        own.muted = .brown
+        XCTAssertEqual(own.onGlass(dark: false), own)
+    }
+
     // The look an app gets with no theme and no project settings:
     // circles, no accent, no name; and the classic layout without an
     // accent.

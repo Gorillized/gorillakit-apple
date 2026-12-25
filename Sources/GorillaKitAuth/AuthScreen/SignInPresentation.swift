@@ -20,10 +20,12 @@ import UIKit
 
 public extension View {
     // gkSignIn presents gkit's sign-in window while isPresented is
-    // true: a card centred over the app, which is dimmed behind it, on
-    // iPhone, iPad and Mac alike. On a Mac the card is a panel of its
-    // own over the app's window. It closes itself when the person
-    // signs in (after onComplete) or presses its X (Escape on a Mac).
+    // true. On an iPhone it is the system's sheet, which slides up from
+    // the bottom and is as tall as its step; on an iPad and a Mac, a
+    // card centred over the app, which is dimmed behind it (on a Mac the
+    // card is a panel of its own over the app's window). It closes
+    // itself when the person signs in (after onComplete), presses its X
+    // (Escape on a Mac) or swipes the sheet down.
     // If the window cannot be shown (the presenting view is in no
     // window), isPresented is set back to false.
     //
@@ -138,11 +140,12 @@ struct SignInPresenter: ViewModifier {
             }
         }
         #else
-        // Not a sheet: the card is centred over the dimmed app on
-        // iPhone and iPad, and fades in rather than sliding up.
+        // An iPhone's window is a sheet; an iPad's is centred over the
+        // dimmed app and fades in.
+        let sheet = BottomSheet.fits
         content.background {
-            DialogPresenter(isPresented: $isPresented, link: link) {
-                inherited(screen.overDimmedBackdrop())
+            DialogPresenter(isPresented: $isPresented, link: link, sheet: sheet) {
+                inherited(sheet ? screen.inBottomSheet() : screen.overDimmedBackdrop())
             }
         }
         #endif
@@ -150,19 +153,22 @@ struct SignInPresenter: ViewModifier {
 }
 
 #if canImport(UIKit)
-// DialogPresenter shows a view over the whole screen with a clear
-// background and a cross-fade, which SwiftUI's own sheet and cover do
-// not offer: UIKit's `.overFullScreen` keeps the app visible behind
-// the window's dimmed backdrop.
+// DialogPresenter shows a view over the app: over the whole screen with
+// a clear background and a cross-fade, which SwiftUI's own sheet and
+// cover do not offer (UIKit's `.overFullScreen` keeps the app visible
+// behind the window's dimmed backdrop), or, with `sheet`, in the
+// system's bottom sheet (see BottomSheet).
 struct DialogPresenter<Dialog: View>: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var link: WindowLink?
+    var sheet = false
     @ViewBuilder let dialog: () -> Dialog
 
     @MainActor
     final class Coordinator {
         var host: DialogHost<Dialog>?
         var link: WindowLink?
+        var sheet: BottomSheet?
         let loop = PresentLoop()
     }
 
@@ -184,9 +190,15 @@ struct DialogPresenter<Dialog: View>: UIViewControllerRepresentable {
                 return
             }
             let host = DialogHost(rootView: dialog())
-            host.modalPresentationStyle = .overFullScreen
-            host.modalTransitionStyle = .crossDissolve
-            host.view.backgroundColor = .clear
+            if sheet {
+                let bottom = BottomSheet(link: link)
+                bottom.hold(host)
+                coordinator.sheet = bottom
+            } else {
+                host.modalPresentationStyle = .overFullScreen
+                host.modalTransitionStyle = .crossDissolve
+                host.view.backgroundColor = .clear
+            }
             // The app's tint, as the presenting view has it.
             host.view.tintColor = anchor.view.tintColor
             coordinator.host = host
@@ -198,6 +210,9 @@ struct DialogPresenter<Dialog: View>: UIViewControllerRepresentable {
                 guard let coordinator, coordinator.host === host else { return }
                 coordinator.loop.cancel()
                 coordinator.host = nil
+                // The person swiped the sheet down: that is its X.
+                if coordinator.sheet?.swiped == true { coordinator.link?.cancel?() }
+                coordinator.sheet = nil
                 coordinator.link?.gone?()
                 binding.wrappedValue = false
             }
@@ -220,6 +235,7 @@ struct DialogPresenter<Dialog: View>: UIViewControllerRepresentable {
         } else if let host = coordinator.host {
             coordinator.loop.cancel()
             coordinator.host = nil
+            coordinator.sheet = nil
             host.onGone = nil
             link?.gone?()
             DialogPresenter.dismiss(host)
@@ -248,7 +264,17 @@ struct DialogPresenter<Dialog: View>: UIViewControllerRepresentable {
     // presented the window: asked itself, a window with something
     // presented over it (Google's or a passkey's sheet) would close
     // that and stay.
+    // Under a finger already pulling the sheet down, UIKit drops a
+    // dismissal: it waits, and closes the sheet if it was let go.
     static func dismiss(_ host: UIViewController) {
+        if host.isBeingDismissed, let pull = host.transitionCoordinator {
+            pull.animate(alongsideTransition: nil) { [weak host] context in
+                guard context.isCancelled else { return }
+                // Once the let-go sheet has settled.
+                Task { @MainActor in host?.presentingViewController?.dismiss(animated: true) }
+            }
+            return
+        }
         host.presentingViewController?.dismiss(animated: true)
     }
 }

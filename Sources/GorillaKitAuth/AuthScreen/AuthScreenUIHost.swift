@@ -13,12 +13,15 @@ import SwiftUI
 //     )
 //     present(host, animated: true)
 //
-// Presented as it is made, it covers the screen with the app dimmed
-// behind the card (`.overFullScreen`, a cross-fade); nothing swipes
-// it away, so its steps always have an X: the app's onCancel, or,
-// where the app gave none, the controller dismissing itself. An app
-// may set another modalPresentationStyle before presenting (a sheet);
-// the card then stands on the sheet's own ground, without the dim.
+// Presented as it is made, on an iPhone it is the system's bottom sheet,
+// as tall as its step. On an iPad it covers the screen with the app
+// dimmed behind the card (`.overFullScreen`, a cross-fade). Its steps
+// always have an X: the app's onCancel, or, where the app gave none, the
+// controller dismissing itself; a swipe down on the sheet does the same
+// (the sheet's delegate and detents are the controller's own).
+// An app may set another modalPresentationStyle before presenting; in a
+// sheet of an iPad's the card stands on the sheet's own ground, without
+// the dim.
 // Pushed on a navigation stack or embedded as a child it fills its
 // place on the system's grouped background, and shows an X only if
 // the app gave onCancel.
@@ -27,6 +30,10 @@ public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
     private let theme: AuthScreenTheme
     // settled is how the controller last drew itself.
     private(set) var settled: Setting?
+    private let link = WindowLink()
+    // sheet is the iPhone's bottom sheet. The app closes what it
+    // presented, so a swipe is passed on as the X.
+    private lazy var sheet = BottomSheet(link: link) { [weak self] in self?.viewModel.swipedAway() }
 
     public init(
         auth: AuthClient,
@@ -54,9 +61,15 @@ public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
         self.viewModel = viewModel
         self.theme = theme
         super.init(rootView: AuthScreen(viewModel: viewModel, theme: theme, loadsOptions: true).overDimmedBackdrop())
-        // The card is centred over the dimmed app; it is not a sheet.
-        self.modalPresentationStyle = .overFullScreen
-        self.modalTransitionStyle = .crossDissolve
+        if BottomSheet.fits {
+            // settle makes the sheet: until then the app may choose
+            // another style.
+            self.modalPresentationStyle = .pageSheet
+        } else {
+            // The card is centred over the dimmed app.
+            self.modalPresentationStyle = .overFullScreen
+            self.modalTransitionStyle = .crossDissolve
+        }
     }
 
     @available(*, unavailable)
@@ -68,6 +81,8 @@ public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
     enum Setting: Equatable {
         // overApp: presented over the app, which shows behind it.
         case overApp
+        // bottomSheet: an iPhone's sheet, as tall as the step.
+        case bottomSheet
         // sheet: presented in a sheet or a full-screen cover of its own.
         case sheet
         // embedded: pushed, or a child of another controller.
@@ -76,9 +91,12 @@ public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
 
     // setting reads how a controller is shown from what UIKit says of
     // it.
-    static func setting(presented: Bool, hasParent: Bool, style: UIModalPresentationStyle) -> Setting {
+    static func setting(
+        presented: Bool, hasParent: Bool, style: UIModalPresentationStyle, phone: Bool
+    ) -> Setting {
         guard presented, !hasParent else { return .embedded }
         switch style {
+        case .pageSheet where phone: return .bottomSheet
         case .overFullScreen, .overCurrentContext, .custom: return .overApp
         default: return .sheet
         }
@@ -119,12 +137,17 @@ public final class AuthScreenUIHostController: UIHostingController<AuthScreen> {
     // controller's own way to close wherever it was presented.
     func settle() {
         let setting = AuthScreenUIHostController.setting(
-            presented: presentingViewController != nil, hasParent: parent != nil, style: modalPresentationStyle)
+            presented: presentingViewController != nil, hasParent: parent != nil, style: modalPresentationStyle,
+            phone: BottomSheet.fits)
         let screen = AuthScreen(viewModel: viewModel, theme: theme, loadsOptions: true)
+        if settled == .bottomSheet, setting != .bottomSheet { sheet.letGo(self) }
         switch setting {
         case .overApp:
             view.backgroundColor = .clear
             rootView = screen.overDimmedBackdrop()
+        case .bottomSheet:
+            sheet.hold(self)
+            rootView = screen.linked(link).inBottomSheet()
         case .sheet, .embedded:
             view.backgroundColor = .systemGroupedBackground
             rootView = screen.overDimmedBackdrop(false)

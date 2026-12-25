@@ -1906,6 +1906,25 @@ public final class AuthScreenViewModel: ObservableObject {
         hostClose?()
     }
 
+    // swipedAway is a swipe down on a sheet the app closes itself: the
+    // X, or on the last steps, which have none, their "Done".
+    func swipedAway() {
+        switch state {
+        case .signedIn: closeSignedIn()
+        case .agentDone: finishAgent()
+        default: cancel()
+        }
+    }
+
+    // holdsSheet: a swipe down must not close the iPhone's sheet. The
+    // recovery codes are shown once, "Done" is their way out, and they
+    // are on their way while the authenticator is being set up.
+    var holdsSheet: Bool {
+        if activity == .enrol { return true }
+        if case .mfaEnrolDone = state { return true }
+        return false
+    }
+
     // canCloseSignedIn: "Done" has something to do.
     public var canCloseSignedIn: Bool { hostClose != nil }
 
