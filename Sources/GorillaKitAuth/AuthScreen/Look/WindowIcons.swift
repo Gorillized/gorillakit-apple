@@ -7,8 +7,9 @@ import SwiftUI
 // mark and the line icons are drawn here, from the same outlines the
 // hosted pages use, so the package ships no image files.
 
-// AppleMark is the Apple logo. It is only ever drawn in black or
-// white (the foreground colour its button sets), never in the accent.
+// AppleMark is the Apple logo. Its button draws it in the colour of the
+// title beside it, and that is pure black or pure white: never a grey,
+// never the accent.
 
 struct AppleMark: View {
     var body: some View {

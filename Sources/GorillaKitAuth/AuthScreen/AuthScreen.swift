@@ -169,7 +169,8 @@ public struct AuthScreen: View {
 
     public var body: some View {
         let resolved = viewModel.resolving(theme)
-        let look = sheet && AuthScreen.onGlass(resolved, scheme) ? resolved.onGlass() : resolved
+        let glass = sheet && AuthScreen.onGlass(resolved, scheme)
+        let look = glass ? resolved.onGlass() : resolved
         let layout = look.effectiveLayout
         let live = StepSnapshot(id: viewModel.stepID, state: viewModel.state)
         // Changes inside a step draw at once; a change of step waits
@@ -183,6 +184,7 @@ public struct AuthScreen: View {
             }
         }
         .environment(\.authScreenTheme, look)
+        .environment(\.authScreenOnGlass, glass)
         .environment(\.colorScheme, look.resolved(scheme))
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { viewModel.leaveStep(in: layout) }
@@ -230,7 +232,10 @@ public struct AuthScreen: View {
 
     // glassTint is how much of the card's colour lies on the glass: the
     // grey words stay readable over a strong colour of the app's behind it.
-    static func glassTint(dark: Bool) -> Double { dark ? 0.7 : 0.55 }
+    // `simple` has more of it in dark, for the light veil of its buttons.
+    static func glassTint(dark: Bool, layout: AuthScreenLayout) -> Double {
+        dark ? (layout == .simple ? 0.86 : 0.7) : 0.55
+    }
 
     // onGlass: the sheet keeps the system's own glass as its ground, from
     // iOS 26. A theme with a ground of its own colour gets that colour.
@@ -272,7 +277,8 @@ public struct AuthScreen: View {
         }
         .background {
             look.palette(for: scheme).sheet
-                .opacity(AuthScreen.onGlass(look, scheme) ? AuthScreen.glassTint(dark: look.resolved(scheme) == .dark) : 1)
+                .opacity(AuthScreen.onGlass(look, scheme)
+                    ? AuthScreen.glassTint(dark: look.resolved(scheme) == .dark, layout: layout) : 1)
                 .ignoresSafeArea()
         }
         .environment(\.authScreenCompact, true)

@@ -168,7 +168,7 @@ final class AuthScreenPictureTests: XCTestCase {
     func testLargeTextGrowsTheCard() throws {
         let folder = self.folder
         for layout in AuthScreenLayout.allCases {
-            for item in AuthScreenGallery.items where ["sign-in", "sign-in-last-used", "sign-in-every-way", "no-account", "email-typed", "code", "code-gmail", "other-ways", "find-account", "identity-new", "terms-new", "agent-code-typed", "agent-approval-choices"].contains(item.name) {
+            for item in AuthScreenGallery.items where ["sign-in", "sign-in-last-used", "sign-in-last-used-passkey", "sign-in-every-way", "no-account", "email-typed", "code", "code-gmail", "other-ways", "find-account", "identity-new", "terms-new", "agent-code-typed", "agent-approval-choices"].contains(item.name) {
                 let screen = AuthScreenGallery.screen(item, theme: theme(layout, dark: false))
                     .overDimmedBackdrop()
                     .environment(\.authScreenTextScale, 1.9)
@@ -197,7 +197,7 @@ final class AuthScreenPictureTests: XCTestCase {
             var theme = self.theme(.simple, dark: dark)
             theme.appName = "The Long Island Underwater Photographers"
             for item in AuthScreenGallery.items
-            where ["sign-in-every-way", "other-ways", "code-gmail", "identity-new", "find-account"].contains(item.name) {
+            where ["sign-in-every-way", "sign-in-last-used-passkey", "other-ways", "code-gmail", "identity-new", "find-account"].contains(item.name) {
                 let screen = AuthScreenGallery.screen(item, theme: theme).inBottomSheet()
                 let png = try draw(screen, size: CGSize(width: 320, height: 568), dark: dark)
                 XCTAssertGreaterThan(try inkedPixels(png), Self.leastInk, item.name)
@@ -206,6 +206,45 @@ final class AuthScreenPictureTests: XCTestCase {
                         "longname-\(dark ? "dark" : "light")-\(item.name).png"))
                 }
             }
+        }
+    }
+
+    // The way last used on top of the simple first screen: the iPhone's
+    // sheet grows for it and still fits a small one, and the Mac's card.
+    func testTheWayLastUsedOnTopDraws() throws {
+        let folder = self.folder
+        if let folder {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let shown = AuthScreenGallery.items.filter {
+            ["sign-in-every-way", "sign-in-no-email", "other-ways", "find-account"].contains($0.name) || $0.name.hasPrefix("sign-in-last-used")
+        }
+        for dark in [false, true] {
+            var heights: [String: CGFloat] = [:]
+            for item in shown {
+                var wants: SheetWants?
+                let link = WindowLink()
+                link.sheetWants = { wants = $0 }
+                let theme = theme(.simple, dark: dark)
+                let sheet = try draw(
+                    AuthScreenGallery.screen(item, theme: theme).linked(link).inBottomSheet(),
+                    size: Self.phone, dark: dark)
+                heights[item.name] = try XCTUnwrap(wants).height
+                let card = try draw(
+                    AuthScreenGallery.screen(item, theme: theme).overDimmedBackdrop(), size: Self.mac, dark: dark)
+                for (device, png) in [("iphone", sheet), ("mac", card)] {
+                    XCTAssertGreaterThan(try inkedPixels(png), Self.leastInk, item.name)
+                    try folder.map {
+                        try png.write(to: $0.appendingPathComponent(
+                            "ontop-\(device)-\(dark ? "dark" : "light")-\(item.name).png"))
+                    }
+                }
+            }
+            let none = try XCTUnwrap(heights["sign-in-every-way"])
+            let passkey = try XCTUnwrap(heights["sign-in-last-used-passkey"])
+            XCTAssertGreaterThan(passkey, none + 80, "the button, its tag and \"or\"")
+            XCTAssertLessThan(passkey, 568, "the smallest iPhone shows it whole")
+            if folder != nil { print("heights", heights.sorted { $0.key < $1.key }) }
         }
     }
 

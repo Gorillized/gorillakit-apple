@@ -649,6 +649,17 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         mfaCode: String? = nil, mfaRecoveryCode: String? = nil, termsAgreed: String? = nil,
         thisDeviceOnly: Bool = false
     ) async throws {
+        try await signInWithPasskey(
+            mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, termsAgreed: termsAgreed,
+            thisDeviceOnly: thisDeviceOnly, answered: { _ in })
+    }
+
+    // `answered` is told, before auth is, whether the passkey came from
+    // another device.
+    internal func signInWithPasskey(
+        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, termsAgreed: String? = nil,
+        thisDeviceOnly: Bool, answered: @escaping @MainActor @Sendable (_ fromAnotherDevice: Bool) -> Void
+    ) async throws {
         let began = moments.next()
         let client = PasskeyClient(
             baseURL: config.baseURL,
@@ -662,7 +673,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             }
         )
         let resp = try await client.signIn(
-            mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, thisDeviceOnly: thisDeviceOnly)
+            mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, thisDeviceOnly: thisDeviceOnly,
+            answered: answered)
         try await saveSession(
             accessToken: resp.accessToken, refreshToken: resp.refreshToken,
             expiresIn: resp.expiresIn, principalID: resp.principalId, began: began)

@@ -156,6 +156,10 @@ public final class AuthScreenViewModel: ObservableObject {
     // on this device; nil on a device with no record. It marks one
     // button "Last used" (in `circles` it is the wide one on top). Never `.agent`.
     @Published public private(set) var lastUsed: AuthScreenMethod?
+    // lastUsedAtStart is lastUsed as the window opened. A sign-in that
+    // succeeds records its own, and the buttons must not change places
+    // under the person while the window goes on.
+    @Published private var lastUsedAtStart: AuthScreenMethod?
     // agentDeclined are the permissions the person turned off for the
     // agent they connected last, for the last step to name.
     @Published public private(set) var agentDeclined: [AgentTool] = []
@@ -344,6 +348,7 @@ public final class AuthScreenViewModel: ObservableObject {
         self.explicitOrder = methodOrder
         self.lastUsedStore = LastUsedStore(config: client.config, defaults: defaults)
         self.lastUsed = lastUsedStore.method
+        self.lastUsedAtStart = lastUsedStore.method
         self.layoutStore = LayoutStore(config: client.config, defaults: defaults)
         self.lastLayout = layoutStore.layout
         self.layoutPatience = layoutPatience
@@ -603,17 +608,52 @@ public final class AuthScreenViewModel: ObservableObject {
         noPasskeyHere = false
     }
 
+    // wayOnTop is the way last used on this device, while the window still
+    // offers it: in the `simple` layout it stands above everything on the
+    // first screen, and nowhere else there. The email is not one, as its
+    // field is on that screen already, and neither is the agent.
+    var wayOnTop: AuthScreenMethod? {
+        guard let way = lastUsedAtStart, !way.isEmail, way != .agent, orderedWays.contains(way) else { return nil }
+        return way
+    }
+
+    // continueLeads: "Continue" is the first screen's main button in the
+    // `simple` layout. Under a way on top it is a quiet one.
+    var continueLeads: Bool { wayOnTop == nil }
+
+    // emailWasLast: the email was last used as the window opened, and its
+    // field says so. Never together with a way on top.
+    var emailWasLast: Bool { lastUsedAtStart?.isEmail ?? false }
+
+    // PasskeyNotePlace is where the `simple` layout's first screen says that
+    // this device has no passkey: under the passkey's button on top, or
+    // under the email field.
+    enum PasskeyNotePlace { case onTop, underEmail }
+    var passkeyNotePlace: PasskeyNotePlace? {
+        guard noPasskeyHere else { return nil }
+        return wayOnTop == .passkey ? .onTop : .underEmail
+    }
+
+    // waysOnCard are the ways the `simple` layout lists on its first screen
+    // in a project without email: all but the one on top.
+    var waysOnCard: [AuthScreenMethod] {
+        showsEmail ? [] : orderedWays.filter { $0 != wayOnTop }
+    }
+
     // otherWays are the ways behind "Other ways" in the `simple` layout:
-    // all but the email and Apple, which stand on its first screen. Without
-    // email every way stands there, and there are none behind.
+    // all but those on its first screen, which are the email, Apple and the
+    // way last used. Without email every way stands there, and there are
+    // none behind.
     public var otherWays: [AuthScreenMethod] {
         guard showsEmail else { return [] }
-        return orderedWays.filter { !$0.isEmail && $0 != .apple }
+        return orderedWays.filter { !$0.isEmail && $0 != .apple && $0 != wayOnTop }
     }
 
     // appleStandsFirst: Continue with Apple is under the email field on the
-    // `simple` layout's first screen.
-    public var appleStandsFirst: Bool { showsEmail && orderedWays.contains(.apple) }
+    // `simple` layout's first screen. Not where it is the way on top.
+    public var appleStandsFirst: Bool {
+        showsEmail && orderedWays.contains(.apple) && wayOnTop != .apple
+    }
 
     // showOtherWays is "Other ways".
     public func showOtherWays() {
@@ -983,6 +1023,7 @@ public final class AuthScreenViewModel: ObservableObject {
     }
 
     func windowShown() {
+        if case .entry = state, activity == nil { lastUsedAtStart = lastUsed }
         nobodyWatches = false
         cancelled = false
         place.left = false
@@ -1051,7 +1092,8 @@ public final class AuthScreenViewModel: ObservableObject {
             if signUp {
                 try await self.client.signUpWithPasskey(name: name, termsAgreed: self.attemptTerms)
             } else {
-                try await self.client.signInWithPasskey(termsAgreed: self.attemptTerms, thisDeviceOnly: here)
+                try await self.client.signInWithPasskey(
+                    termsAgreed: self.attemptTerms, thisDeviceOnly: here, answered: self.notePasskey)
             }
             return true
         }
@@ -1067,6 +1109,11 @@ public final class AuthScreenViewModel: ObservableObject {
     // passkeyFromHere: how the passkey was asked for, for the second
     // asking with an authenticator's code.
     private var passkeyFromHere = false
+    // passkeyWasElsewhere: the passkey of the sign-in under way came from
+    // another device, by a QR code. It is then not this device's way in.
+    private var passkeyWasElsewhere = false
+
+    private func notePasskey(fromAnotherDevice: Bool) { passkeyWasElsewhere = fromAnotherDevice }
 
     // continueWithEmail emails a six-digit code to the typed address
     // and moves to the code step.
@@ -1125,6 +1172,7 @@ public final class AuthScreenViewModel: ObservableObject {
         cancelled = false
         client.dropKept(for: self)
         attemptMethod = method
+        passkeyWasElsewhere = false
         attemptTerms = (view == .signUp && agreesToTerms) ? terms?.version : nil
         attemptCreates = view == .signUp
     }
@@ -1528,7 +1576,8 @@ public final class AuthScreenViewModel: ObservableObject {
                 // The system asks for the passkey again: its answer
                 // works once. Closing that sheet leaves this step up.
                 try await self.client.signInWithPasskey(
-                    mfaCode: code, termsAgreed: terms, thisDeviceOnly: self.passkeyFromHere)
+                    mfaCode: code, termsAgreed: terms, thisDeviceOnly: self.passkeyFromHere,
+                    answered: self.notePasskey)
             }
             return true
         }
@@ -1795,7 +1844,8 @@ public final class AuthScreenViewModel: ObservableObject {
         }
         expiryTask?.cancel()
         finding = nil
-        if let attemptMethod {
+        // What was last used before stays, after another device's passkey.
+        if let attemptMethod, !(attemptMethod == .passkey && passkeyWasElsewhere) {
             lastUsedStore.remember(attemptMethod)
             lastUsed = lastUsedStore.method
         }
@@ -2201,6 +2251,8 @@ public final class AuthScreenViewModel: ObservableObject {
         view = .signIn
         error = nil
         entryStep = .first
+        // The person may have signed in since the window opened.
+        lastUsedAtStart = lastUsed
         state = .entry
     }
 
@@ -2667,6 +2719,7 @@ public final class AuthScreenViewModel: ObservableObject {
 
     internal func setLastUsedForTesting(_ method: AuthScreenMethod?) {
         self.lastUsed = method
+        self.lastUsedAtStart = method
     }
 
     internal func setAgentDeclinedForTesting(_ tools: [AgentTool]) {

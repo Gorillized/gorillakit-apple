@@ -660,6 +660,10 @@ struct MainButton: View {
     var busy: Bool = false
     var dimmed: Bool = false
     var secondary: Bool = false
+    // outlined: a pill on the card's own ground with a line around it, for
+    // a step's button where another one leads. It must not be grey under a
+    // grey field. Return still presses it.
+    var outlined: Bool = false
     // takesReturn: Return presses the button. Not for a button that
     // gives something away ("Allow"): a Return held a moment too long
     // on the step before must not press it.
@@ -679,7 +683,7 @@ struct MainButton: View {
     var pressesOnReturn: Bool { takesReturn && !secondary }
 
     init(
-        title: String, busy: Bool = false, dimmed: Bool = false, secondary: Bool = false,
+        title: String, busy: Bool = false, dimmed: Bool = false, secondary: Bool = false, outlined: Bool = false,
         takesReturn: Bool = true, width: CGFloat? = nil, height: CGFloat? = nil, lastUsed: Bool = false,
         identifier: String, action: @escaping () -> Void
     ) {
@@ -688,6 +692,7 @@ struct MainButton: View {
         self.busy = busy
         self.dimmed = dimmed
         self.secondary = secondary
+        self.outlined = outlined
         self.takesReturn = takesReturn
         self.width = width
         self.height = height
@@ -700,7 +705,11 @@ struct MainButton: View {
         return style.mainFill
     }
 
-    private var ink: Color { secondary ? style.palette.ink : style.mainText }
+    // dimsWords: without a line the pill keeps its ground while it is
+    // dimmed, or it is lost in the glass.
+    private var dimsWords: Bool { dimmed && outlined && style.lineless }
+
+    private var ink: Color { secondary || outlined ? style.palette.ink : style.mainText }
 
     var body: some View {
         let tall = height ?? style.buttonHeight
@@ -718,13 +727,27 @@ struct MainButton: View {
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(ink)
+            .opacity(dimsWords ? style.disabledOpacity : 1)
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
             .frame(maxWidth: width == nil ? .infinity : nil)
             .frame(width: width)
             .frame(minHeight: max(tall, WindowStyle.minTap))
             .background {
-                if style.isCircles {
+                if outlined && style.lineless {
+                    Capsule().fill(WindowStyle.glassFill(dark: style.dark, underField: true))
+                        .modifier(GlassLift(on: !style.dark))
+                } else if style.isCircles && outlined {
+                    // The outline is a filled capsule under a smaller one,
+                    // as LastUsedButton's.
+                    // Drawn as one, so that a dimmed one shows no layers.
+                    ZStack {
+                        Capsule().fill(style.palette.sheet)
+                        Capsule().fill(style.quietLine)
+                        Capsule().fill(style.palette.sheet).padding(1)
+                    }
+                    .compositingGroup()
+                } else if style.isCircles {
                     Capsule().fill(fill)
                 } else {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill)
@@ -739,7 +762,7 @@ struct MainButton: View {
         .buttonStyle(PressDim())
         .keyboardShortcut(pressesOnReturn ? .defaultAction : nil)
         .disabled(busy || dimmed)
-        .opacity(dimmed ? style.disabledOpacity : (busy ? 0.7 : 1))
+        .opacity(dimmed && !dimsWords ? style.disabledOpacity : (busy ? 0.7 : 1))
         .overlay(alignment: .topTrailing) {
             if lastUsed && !style.isCircles {
                 LastUsedTag()
@@ -823,6 +846,9 @@ struct StepField<Extra: View>: View {
     // lastUsed marks the classic button "Last used"; over the pill it
     // is the small label above its left end.
     var lastUsed: Bool = false
+    // leads: the button under the field is the step's main one. False
+    // where another button leads, and this one is quiet.
+    var leads: Bool = true
     let onSubmit: () -> Void
     // extra sits between the classic field and its button (the Sign
     // up view's terms tick).
@@ -840,10 +866,11 @@ struct StepField<Extra: View>: View {
         invalid: Bool = false, busy: Bool = false, dimmed: Bool = false, error: String? = nil,
         errorBelow: Bool = false,
         buttonTitle: String, identifier: String, focuses: Bool = true, lastUsed: Bool = false,
-        onSubmit: @escaping () -> Void, @ViewBuilder extra: @escaping () -> Extra
+        leads: Bool = true, onSubmit: @escaping () -> Void, @ViewBuilder extra: @escaping () -> Extra
     ) {
         self.errorBelow = errorBelow
         self.lastUsed = lastUsed
+        self.leads = leads
         self.label = label
         self._text = text
         self.kind = kind
@@ -919,7 +946,8 @@ struct StepField<Extra: View>: View {
             extra()
             if style.isSimple {
                 MainButton(
-                    title: buttonTitle, busy: busy, dimmed: dimmed, identifier: "auth.primary", action: onSubmit)
+                    title: buttonTitle, busy: busy, dimmed: dimmed, outlined: !leads,
+                    identifier: "auth.primary", action: onSubmit)
                     .padding(.top, 2)
                     .id(StepField.buttonID)
             }
@@ -1024,12 +1052,12 @@ extension StepField where Extra == EmptyView {
         invalid: Bool = false, busy: Bool = false, dimmed: Bool = false, error: String? = nil,
         errorBelow: Bool = false,
         buttonTitle: String, identifier: String, focuses: Bool = true, lastUsed: Bool = false,
-        onSubmit: @escaping () -> Void
+        leads: Bool = true, onSubmit: @escaping () -> Void
     ) {
         self.init(
             label: label, text: text, kind: kind, placeholder: placeholder, invalid: invalid, busy: busy,
             dimmed: dimmed, error: error, errorBelow: errorBelow, buttonTitle: buttonTitle, identifier: identifier, focuses: focuses,
-            lastUsed: lastUsed, onSubmit: onSubmit, extra: { EmptyView() })
+            lastUsed: lastUsed, leads: leads, onSubmit: onSubmit, extra: { EmptyView() })
     }
 }
 

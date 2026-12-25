@@ -126,9 +126,10 @@ struct MethodCircle: View {
 // everything else, with its icon beside the full wording, and "Last
 // used" in small type under it. It is the loudest thing on the card,
 // solid like the main buttons: the app's accent in light, white in
-// dark. Three keep to their owner's colours: Apple's is black (white in
-// dark), Google's is Google's dark grey (white in dark), and Claude's
-// is black (white in dark), since its mark keeps its own orange.
+// dark. Three keep to their owner's colours: Apple's is black with a pure
+// white logo and title (white with pure black ones in dark), Google's is
+// Google's dark grey (white in dark), and Claude's is black (white in
+// dark), since its mark keeps its own orange.
 struct LastUsedButton: View {
     let way: AuthScreenMethod
     let title: String
@@ -175,7 +176,7 @@ struct LastUsedButton: View {
     var body: some View {
         let colours = LastUsedButton.colours(way, dark: style.dark, main: (style.mainFill, style.mainText))
         let ink = colours.ink
-        VStack(spacing: 8) {
+        VStack(spacing: style.isSimple ? WayButton.tagGap : 8) {
             Button(action: action) {
                 HStack(spacing: 9) {
                     Group {
@@ -199,7 +200,7 @@ struct LastUsedButton: View {
                 // The outline is a filled capsule under a smaller one: a
                 // stroked one leaves ticks where its ends meet its sides.
                 .background(ZStack {
-                    Capsule().fill(colours.line)
+                    Capsule().fill(style.lineless ? colours.fill : colours.line)
                     Capsule().fill(colours.fill).padding(1)
                 })
                 .contentShape(Capsule())
@@ -226,55 +227,75 @@ struct LastUsedButton: View {
 // a pill of the card's whole width. The way last used says so in small
 // words under it.
 //
-// Apple's keeps to Apple's rules: black on white with an outline in
-// light, black on white in dark, in the system font. Google's has the
-// fills of its branding guidelines.
+// Apple's keeps to Apple's rules wherever it stands: logo and title pure
+// black on plain white, in the system font, with an outline in light.
+// Google's has the fills of its branding guidelines.
+//
+// `listed` is a row of a list of ways: all have one shape, with the icons
+// in one column, and all but Apple's are painted as Google's is.
+//
+// On the iPhone's glass (WindowStyle.lineless) none has a line: white in
+// light, a light veil with white words in dark, where Apple's stays white.
 struct WayButton: View {
     let way: AuthScreenMethod
     let title: String
     var lastUsed: Bool = false
     var busy: Bool = false
+    var listed: Bool = false
     let identifier: String
     let action: () -> Void
     private var style = WindowStyle()
     @Environment(\.isEnabled) private var isEnabled
 
     init(
-        way: AuthScreenMethod, title: String, lastUsed: Bool = false, busy: Bool = false,
+        way: AuthScreenMethod, title: String, lastUsed: Bool = false, busy: Bool = false, listed: Bool = false,
         identifier: String, action: @escaping () -> Void
     ) {
         self.way = way
         self.title = title
         self.lastUsed = lastUsed
         self.busy = busy
+        self.listed = listed
         self.identifier = identifier
         self.action = action
     }
 
-    static func colours(_ way: AuthScreenMethod, dark: Bool, palette: AuthScreenPalette) -> MethodCircle.Colours {
-        guard way == .google else { return MethodCircle.colours(way, dark: dark, palette: palette) }
-        return dark
-            ? MethodCircle.Colours(
-                fill: AuthScreenPalette.hex(0x131314), ink: AuthScreenPalette.hex(0xE3E3E3),
-                outline: AuthScreenPalette.hex(0x8E918F))
+    // tagGap is between a button and its "Last used": near enough to be
+    // the button's own.
+    static let tagGap: CGFloat = 4
+
+    static func colours(
+        _ way: AuthScreenMethod, dark: Bool, palette: AuthScreenPalette, listed: Bool = false,
+        lineless: Bool = false
+    ) -> MethodCircle.Colours {
+        guard way == .google || listed else {
+            var own = MethodCircle.colours(way, dark: dark, palette: palette)
+            if lineless { own.outline = nil }
+            return own
+        }
+        let line: Color? = lineless ? nil : AuthScreenPalette.hex(dark ? 0x8E918F : 0x747775)
+        if way == .apple {
+            // Apple's black style is not for dark grounds.
+            return MethodCircle.Colours(
+                fill: AuthScreenPalette.hex(0xFFFFFF), ink: AuthScreenPalette.hex(0x000000), outline: dark ? nil : line)
+        }
+        if !dark {
+            // Google's grey button cannot be seen on the sheet's glass.
+            return MethodCircle.Colours(fill: .white, ink: AuthScreenPalette.hex(0x1F1F1F), outline: line)
+        }
+        return lineless
+            ? MethodCircle.Colours(fill: WindowStyle.glassFill(dark: true), ink: .white, outline: nil)
             : MethodCircle.Colours(
-                // Google's grey button cannot be seen on the sheet's glass.
-                fill: .white, ink: AuthScreenPalette.hex(0x1F1F1F), outline: AuthScreenPalette.hex(0x747775))
+                fill: AuthScreenPalette.hex(0x131314), ink: AuthScreenPalette.hex(0xE3E3E3), outline: line)
     }
 
     var body: some View {
-        let colours = WayButton.colours(way, dark: style.dark, palette: style.palette)
-        VStack(spacing: 8) {
+        let colours = WayButton.colours(
+            way, dark: style.dark, palette: style.palette, listed: listed, lineless: style.lineless)
+        VStack(spacing: WayButton.tagGap) {
             Button(action: action) {
                 HStack(spacing: 9) {
-                    Group {
-                        if busy {
-                            WindowSpinner(color: colours.ink)
-                        } else {
-                            WayIcon(way).foregroundStyle(colours.ink)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
+                    if !listed { icon(colours.ink) }
                     Text(title)
                         .font(way == .apple ? style.systemFont(16, .semibold) : style.font(16, .semibold))
                         .foregroundStyle(colours.ink)
@@ -282,12 +303,18 @@ struct WayButton: View {
                         .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.horizontal, 20)
+                // Room for the icon of a row, and as much on the other side.
+                .padding(.horizontal, listed ? 48 : 20)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: max(style.buttonHeight, WindowStyle.minTap))
+                .overlay(alignment: .leading) {
+                    if listed { icon(colours.ink).padding(.leading, 20) }
+                }
                 .background(ZStack {
-                    Capsule().fill(colours.outline ?? colours.fill)
+                    // Not under a see-through fill, which it would strengthen.
+                    if let outline = colours.outline { Capsule().fill(outline) }
                     Capsule().fill(colours.fill).padding(colours.outline == nil ? 0 : 1)
+                        .modifier(GlassLift(on: style.lineless && !style.dark))
                 })
                 .contentShape(Capsule())
             }
@@ -307,6 +334,16 @@ struct WayButton: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func icon(_ ink: Color) -> some View {
+        Group {
+            if busy {
+                WindowSpinner(color: ink)
+            } else {
+                WayIcon(way).foregroundStyle(ink)
+            }
+        }
+        .frame(width: 20, height: 20)
+    }
 }
 
 // ClassicMethodButton is one way to sign in in the classic layout: an

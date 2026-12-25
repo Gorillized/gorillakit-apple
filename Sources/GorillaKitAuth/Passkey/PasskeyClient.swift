@@ -121,7 +121,8 @@ internal final class PasskeyClient: @unchecked Sendable {
     // authenticator code runs the whole ceremony again.
     // `thisDeviceOnly` never offers a passkey from another device.
     func signIn(
-        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, thisDeviceOnly: Bool = false
+        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, thisDeviceOnly: Bool = false,
+        answered: @MainActor @Sendable (_ fromAnotherDevice: Bool) -> Void = { _ in }
     ) async throws -> PostSessionWebAuthnResponse {
         let beginResp = try await postBegin(
             path: "/v1/factors/webauthn/assertion/begin",
@@ -132,6 +133,7 @@ internal final class PasskeyClient: @unchecked Sendable {
         let ask = thisDeviceOnly ? driver.assertHere : driver.assert
         let assertion = try await ask(rpID, begin.challenge, begin.allowCredentialIDs)
         try afterSheet()
+        await answered(assertion.fromAnotherDevice)
         return try await postRaw(
             path: "/v1/sessions/webauthn",
             authToken: nil,

@@ -176,6 +176,28 @@ enum AuthScreenGallery {
             vm.setAgentForTesting(offered: true, docURL: agentDoc)
             vm.setLastUsedForTesting(.apple)
         },
+        Item(name: "sign-in-last-used-passkey") { vm in
+            offerEveryWay(vm)
+            vm.setLastUsedForTesting(.passkey)
+        },
+        Item(name: "sign-in-last-used-passkey-typed") { vm in
+            offerEveryWay(vm)
+            vm.setLastUsedForTesting(.passkey)
+            vm.email = email
+        },
+        Item(name: "sign-in-last-used-no-passkey") { vm in
+            offerEveryWay(vm)
+            vm.setLastUsedForTesting(.passkey)
+            vm.setNoPasskeyHereForTesting()
+        },
+        Item(name: "sign-in-last-used-no-email") { vm in
+            vm.setOptionsForTesting(methods: [.apple, .google, .passkey], terms: nil)
+            vm.setLastUsedForTesting(.passkey)
+        },
+        Item(name: "sign-in-last-used-nothing-behind") { vm in
+            vm.setOptionsForTesting(methods: [.apple, .passkey, .magicLink], terms: nil)
+            vm.setLastUsedForTesting(.passkey)
+        },
         Item(name: "sign-in-last-used-google") { vm in
             offerEveryWay(vm)
             vm.setLastUsedForTesting(.google)

@@ -905,6 +905,60 @@ final class SimpleWindowTests: XCTestCase {
         }
     }
 
+    // In a list of ways the shape and the place are one view's, and all are
+    // painted as Google's is, but Apple's: its logo and title are pure black
+    // on plain white, on every ground.
+    func testTheWaysInAListLookAlike() {
+        let white = AuthScreenPalette.hex(0xFFFFFF), black = AuthScreenPalette.hex(0x000000)
+        for (dark, lineless) in [(false, false), (true, false), (false, true), (true, true)] {
+            let palette = dark ? AuthScreenPalette.standardDark : .standardLight
+            func row(_ way: AuthScreenMethod) -> MethodCircle.Colours {
+                WayButton.colours(way, dark: dark, palette: palette, listed: true, lineless: lineless)
+            }
+            for way in AuthScreenMethod.allCases where way != .apple {
+                XCTAssertEqual(row(way), row(.google))
+            }
+            XCTAssertEqual(row(.apple).fill, white)
+            XCTAssertEqual(row(.apple).ink, black)
+            if !dark { XCTAssertEqual(row(.apple).outline, row(.google).outline) }
+        }
+    }
+
+    // On the iPhone's glass no button has a line, and the words are white
+    // on a light veil in dark. An opaque card keeps the line.
+    func testNoButtonHasALineOnTheGlass() {
+        for dark in [false, true] {
+            let palette = dark ? AuthScreenPalette.standardDark : .standardLight
+            for way in AuthScreenMethod.allCases {
+                for listed in [false, true] {
+                    XCTAssertNil(WayButton.colours(
+                        way, dark: dark, palette: palette, listed: listed, lineless: true).outline)
+                }
+            }
+            XCTAssertNotNil(WayButton.colours(.github, dark: dark, palette: palette, listed: true).outline)
+        }
+        let row = WayButton.colours(.github, dark: true, palette: .standardDark, listed: true, lineless: true)
+        XCTAssertEqual(row.fill, .white.opacity(0.16))
+        XCTAssertEqual(row.ink, .white)
+        XCTAssertNotEqual(
+            WindowStyle.glassFill(dark: true, underField: true), WindowStyle.glassFill(dark: true),
+            "Continue is not a second field")
+    }
+
+    func testCirclesKeepsItsGlass() {
+        XCTAssertEqual(AuthScreen.glassTint(dark: true, layout: .circles), 0.7)
+        XCTAssertGreaterThan(AuthScreen.glassTint(dark: true, layout: .simple), 0.7)
+        XCTAssertEqual(
+            AuthScreen.glassTint(dark: false, layout: .simple), AuthScreen.glassTint(dark: false, layout: .circles))
+    }
+
+    func testTheLineComesBackForThoseWhoNeedIt() {
+        XCTAssertTrue(WindowStyle.lineless(onGlass: true, reduceTransparency: false, moreContrast: false))
+        XCTAssertFalse(WindowStyle.lineless(onGlass: true, reduceTransparency: true, moreContrast: false))
+        XCTAssertFalse(WindowStyle.lineless(onGlass: true, reduceTransparency: false, moreContrast: true))
+        XCTAssertFalse(WindowStyle.lineless(onGlass: false, reduceTransparency: false, moreContrast: false))
+    }
+
     // Creating an account agrees to the terms: a Return meant for the code
     // or the field never does it.
     func testReturnDoesNotPressCreateAccount() {

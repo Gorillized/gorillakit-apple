@@ -13,6 +13,9 @@ struct WindowStyle: DynamicProperty {
     @Environment(\.authScreenTheme) var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.authScreenCompact) private var isCompact
+    @Environment(\.authScreenOnGlass) private var onGlass
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     // unit is 100 points at the person's text size: every font size
     // and every height that holds text is scaled by unit / 100.
     @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 100
@@ -66,6 +69,30 @@ struct WindowStyle: DynamicProperty {
     // tags. On the dark card's black buttons the hairline is too faint
     // to see, so it is the ink at 36% there (3 to 1 on black).
     var outline: Color { dark ? palette.ink.opacity(0.36) : palette.hairline }
+
+    // lineless: `simple` draws no line around a button on the iPhone's
+    // sheet of glass, where the fill alone tells it from the ground. With
+    // Reduce Transparency or Increase Contrast it keeps the line.
+    var lineless: Bool {
+        WindowStyle.lineless(
+            onGlass: onGlass && isSimple, reduceTransparency: reduceTransparency,
+            moreContrast: contrast == .increased)
+    }
+
+    static func lineless(onGlass: Bool, reduceTransparency: Bool, moreContrast: Bool) -> Bool {
+        onGlass && !reduceTransparency && !moreContrast
+    }
+
+    // glassFill is a button's ground where it has no line: white on light
+    // glass; on dark glass a light veil, a stronger one under a field, so
+    // that the button does not look like a second field.
+    static func glassFill(dark: Bool, underField: Bool = false) -> Color {
+        dark ? .white.opacity(underField ? 0.25 : 0.16) : .white
+    }
+
+    // quietLine is the line around a quiet pill: as strong as the one of
+    // Apple's white button beside it in light.
+    var quietLine: Color { palette.ink.opacity(dark ? 0.36 : 0.2) }
     // link is a text link: ink in circles, the accent in classic.
     var link: Color { isCircles ? palette.ink : theme.accentColor(for: scheme) }
 
@@ -271,10 +298,20 @@ private struct AuthScreenTextScaleKey: EnvironmentKey {
     static let defaultValue: CGFloat = 1
 }
 
+private struct AuthScreenOnGlassKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var authScreenTextScale: CGFloat {
         get { self[AuthScreenTextScaleKey.self] }
         set { self[AuthScreenTextScaleKey.self] = newValue }
+    }
+
+    // authScreenOnGlass: the window's ground is the system's glass.
+    var authScreenOnGlass: Bool {
+        get { self[AuthScreenOnGlassKey.self] }
+        set { self[AuthScreenOnGlassKey.self] = newValue }
     }
 
     var authScreenCompact: Bool {
@@ -286,6 +323,16 @@ extension EnvironmentValues {
     var authScreenReveal: (@MainActor (String) -> Void)? {
         get { self[AuthScreenRevealKey.self] }
         set { self[AuthScreenRevealKey.self] = newValue }
+    }
+}
+
+// GlassLift is the soft shadow under a white button on light glass: over a
+// white app the glass is nearly white too.
+struct GlassLift: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        content.shadow(color: .black.opacity(on ? 0.12 : 0), radius: on ? 5 : 0, y: on ? 1.5 : 0)
     }
 }
 

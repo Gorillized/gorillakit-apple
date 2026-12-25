@@ -30,6 +30,9 @@ internal struct PasskeyAssertionResult: Sendable, Equatable {
     let signature: String
     let userHandle: String?
     let rawJSON: Data
+    // fromAnotherDevice: the passkey is another device's, which scanned a
+    // QR code, or a security key's.
+    var fromAnotherDevice = false
 }
 
 // PasskeyDriver is the seam tests stub out. Production wraps
@@ -217,7 +220,8 @@ private final class PasskeyCoordinator: NSObject, ASAuthorizationControllerDeleg
                 clientDataJSON: cred.rawClientDataJSON.base64URLEncodedString(),
                 signature: cred.signature.base64URLEncodedString(),
                 userHandle: cred.userID?.base64URLEncodedString(),
-                rawJSON: data
+                rawJSON: data,
+                fromAnotherDevice: cred.attachment == .crossPlatform
             ))
             assertionCont = nil
         }
