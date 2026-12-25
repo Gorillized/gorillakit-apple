@@ -13,7 +13,8 @@ import SwiftUI
 // the layout is `circles`, there is no accent, and no name shows.
 //
 // The window is black, white and greys. An accent, when there is one,
-// fills the main buttons (in light; in dark they are white), the ticks,
+// fills the main buttons and the wide "Last used" one (in light; in
+// dark they are white), the ticks,
 // rings the field in use, and in the
 // classic layout colours the links; nothing else. The Apple button is
 // never tinted.

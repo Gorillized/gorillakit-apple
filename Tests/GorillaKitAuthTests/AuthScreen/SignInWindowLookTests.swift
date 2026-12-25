@@ -245,6 +245,24 @@ final class SignInWindowLookTests: XCTestCase {
         XCTAssertEqual(colours(.apple, dark: true).fill, white)
         XCTAssertEqual(colours(.apple, dark: true).ink, black)
         XCTAssertNil(colours(.apple, dark: true).outline)
+        // The wide button of the way last used takes the main buttons'
+        // colours, except where the way's owner has rules of its own.
+        let main = (fill: Color.blue, ink: Color.yellow)
+        for way in [AuthScreenMethod.passkey, .github, .x, .chatgpt] {
+            XCTAssertEqual(LastUsedButton.colours(way, dark: false, main: main).fill, .blue)
+            XCTAssertEqual(LastUsedButton.colours(way, dark: false, main: main).ink, .yellow)
+        }
+        for way in [AuthScreenMethod.apple, .claude] {
+            XCTAssertEqual(LastUsedButton.colours(way, dark: false, main: main).fill, black)
+            XCTAssertEqual(LastUsedButton.colours(way, dark: false, main: main).ink, white)
+            XCTAssertEqual(LastUsedButton.colours(way, dark: true, main: main).fill, white)
+            XCTAssertEqual(LastUsedButton.colours(way, dark: true, main: main).ink, black)
+        }
+        XCTAssertEqual(
+            LastUsedButton.colours(.google, dark: false, main: main).fill,
+            Color(.sRGB, red: 19.0 / 255, green: 19.0 / 255, blue: 20.0 / 255, opacity: 1)
+        )
+        XCTAssertEqual(LastUsedButton.colours(.google, dark: true, main: main).fill, white)
         // The others follow the palette.
         XCTAssertEqual(colours(.passkey, dark: false).fill, pink)
         XCTAssertNil(colours(.passkey, dark: true).outline)

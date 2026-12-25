@@ -321,6 +321,7 @@ public struct SignInButton<Label: View>: View {
 
     public var body: some View {
         Button(action: { presented = true }) { label }
+            .tapFeedback(on: presented)
             .gkSignIn(
                 isPresented: $presented, auth: auth, mode: mode, theme: theme,
                 methods: methods, methodOrder: methodOrder, google: google, onComplete: onComplete)
@@ -379,6 +380,7 @@ public struct ConnectAgentButton<Label: View>: View {
 
     public var body: some View {
         Button(action: { presented = true }) { label }
+            .tapFeedback(on: presented)
             .gkConnectAgent(
                 isPresented: $presented, auth: auth, theme: theme,
                 methods: methods, methodOrder: methodOrder, google: google, onOutcome: onOutcome)

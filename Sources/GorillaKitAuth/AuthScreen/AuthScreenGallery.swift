@@ -111,6 +111,10 @@ enum AuthScreenGallery {
             vm.setAgentForTesting(offered: true, docURL: agentDoc)
             vm.setLastUsedForTesting(.apple)
         },
+        Item(name: "sign-in-last-used-google") { vm in
+            offerEveryWay(vm)
+            vm.setLastUsedForTesting(.google)
+        },
         Item(name: "sign-in-last-used-email") { vm in
             vm.setLastUsedForTesting(.magicLink)
         },

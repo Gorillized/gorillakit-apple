@@ -287,10 +287,26 @@ extension EnvironmentValues {
 }
 
 // PressDim is how a control answers a press: it dims, with no box and
-// no scale.
+// no scale, and an iPhone gives a light tap under the finger.
 struct PressDim: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .tapFeedback(on: configuration.isPressed)
+    }
+}
+
+extension View {
+    // tapFeedback gives a light tap each time on turns true. iOS keeps
+    // it silent where the person turned System Haptics off, and on a
+    // device without them. A Mac has nothing like it for a click.
+    @ViewBuilder
+    func tapFeedback(on: Bool) -> some View {
+        #if os(iOS)
+        sensoryFeedback(.impact(weight: .light), trigger: on) { _, now in now }
+        #else
+        self
+        #endif
     }
 }
 

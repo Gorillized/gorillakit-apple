@@ -175,6 +175,8 @@ public struct AuthScreen: View {
                         // change of step; it does not turn with the card.
                         GkitCredit(onDim: dimmed || floating)
                             .opacity(credit ? 1 : 0)
+                            .allowsHitTesting(credit)
+                            .disabled(!credit)
                             .accessibilityHidden(!credit)
                             .animation(.easeInOut(duration: WindowStyle.fade), value: credit)
                     }
@@ -454,7 +456,9 @@ struct FirstView: View {
             leave: leave,
             identifier: "auth.entry"
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            // Room around everything pressed: a thumb must not find two
+            // of them at once.
+            VStack(alignment: .leading, spacing: 18) {
                 if !invalid, let message {
                     ErrorLine(message)
                 }
@@ -528,6 +532,9 @@ struct FirstView: View {
                     }
                 }
             }
+            // More above, so the first button stands clear of the title.
+            .padding(.top, 14)
+            .padding(.bottom, 6)
         }
     }
 

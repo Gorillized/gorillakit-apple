@@ -123,8 +123,11 @@ struct MethodCircle: View {
 // LastUsedButton is the way this person last signed in with, in the
 // circles layout: one button of the card's whole width above
 // everything else, with its icon beside the full wording, and "Last
-// used" in small type under it. It is painted as the classic layout's
-// buttons are (Apple's by Apple's rules), in the field's round shape.
+// used" in small type under it. It is the loudest thing on the card,
+// solid like the main buttons: the app's accent in light, white in
+// dark. Three keep to their owner's colours: Apple's is black (white in
+// dark), Google's is Google's dark grey (white in dark), and Claude's
+// is black (white in dark), since its mark keeps its own orange.
 struct LastUsedButton: View {
     let way: AuthScreenMethod
     let title: String
@@ -145,9 +148,30 @@ struct LastUsedButton: View {
         self.action = action
     }
 
+    // Google's are the dark and light themes of its branding guidelines,
+    // the only fills it allows but one light grey.
+    static func colours(
+        _ way: AuthScreenMethod, dark: Bool, main: (fill: Color, ink: Color)
+    ) -> (fill: Color, ink: Color, line: Color) {
+        func grey(_ hex: Int) -> Color {
+            let v = { (shift: Int) in Double((hex >> shift) & 0xFF) / 255 }
+            return Color(.sRGB, red: v(16), green: v(8), blue: v(0), opacity: 1)
+        }
+        let black = grey(0x000000), white = grey(0xFFFFFF)
+        switch way {
+        case .google:
+            return dark ? (white, grey(0x1F1F1F), grey(0x747775)) : (grey(0x131314), grey(0xE3E3E3), grey(0x8E918F))
+        case .apple, .claude:
+            return dark ? (white, black, white) : (black, white, black)
+        default:
+            return (main.fill, main.ink, main.fill)
+        }
+    }
+
     var body: some View {
-        let ink = ClassicMethodButton.ink(way, dark: style.dark, palette: style.palette)
-        VStack(spacing: 6) {
+        let colours = LastUsedButton.colours(way, dark: style.dark, main: (style.mainFill, style.mainText))
+        let ink = colours.ink
+        VStack(spacing: 8) {
             Button(action: action) {
                 HStack(spacing: 9) {
                     Group {
@@ -159,7 +183,7 @@ struct LastUsedButton: View {
                     }
                     .frame(width: 20, height: 20)
                     Text(title)
-                        .font(way == .apple ? style.systemFont(16, .medium) : style.font(16, .medium))
+                        .font(way == .apple ? style.systemFont(17, .semibold) : style.font(17, .semibold))
                         .foregroundStyle(ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
@@ -167,17 +191,13 @@ struct LastUsedButton: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, minHeight: max(style.buttonHeight, WindowStyle.minTap))
+                .frame(maxWidth: .infinity, minHeight: max(style.fieldHeight, WindowStyle.minTap))
                 // The outline is a filled capsule under a smaller one: a
-                // stroked one leaves a tick at each of its round ends.
-                .background {
-                    ZStack {
-                        Capsule().fill(style.palette.sheet)
-                        Capsule().fill(style.outline)
-                        Capsule().fill(style.palette.sheet).padding(1)
-                        Capsule().fill(ClassicMethodButton.ground(way, dark: style.dark)).padding(1)
-                    }
-                }
+                // stroked one leaves ticks where its ends meet its sides.
+                .background(ZStack {
+                    Capsule().fill(colours.line)
+                    Capsule().fill(colours.fill).padding(1)
+                })
                 .contentShape(Capsule())
             }
             .buttonStyle(PressDim())

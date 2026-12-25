@@ -1293,14 +1293,16 @@ struct GkitMark: View {
 }
 
 // GkitCredit is the line under the card on the first screen: "Powered
-// by", the mark, "gkit". Plain words, not a link: a tap must not take
-// a person out of the app in the middle of signing in. One thing to
-// VoiceOver.
+// by", the mark, "gkit". It opens gkit's site in the browser, as it
+// does on the web; the window waits as it was. One thing to VoiceOver.
 struct GkitCredit: View {
     // onDim: the line stands on the dimmed app, where it is white;
     // otherwise on the app's own ground, in the system's text colours.
     let onDim: Bool
     private var style = WindowStyle()
+    @Environment(\.openURL) private var openURL
+
+    static let url = URL(string: "https://gkit.dev")!
 
     init(onDim: Bool) {
         self.onDim = onDim
@@ -1335,8 +1337,21 @@ struct GkitCredit: View {
     }
 
     var body: some View {
+        Button { openURL(GkitCredit.url) } label: {
+            // Low as it is drawn, it takes a thumb: 10 points more on
+            // every side.
+            line.contentShape(Rectangle().inset(by: -10))
+        }
+        .buttonStyle(PressDim())
+        .accessibilityLabel(AuthScreenStrings.creditLabel)
+        .accessibilityAddTraits(.isLink)
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityIdentifier("auth.credit")
+    }
+
+    private var line: some View {
         let colours = GkitCredit.colours(onDim: onDim)
-        HStack(alignment: .center, spacing: style.capped(5)) {
+        return HStack(alignment: .center, spacing: style.capped(5)) {
             Text(AuthScreenStrings.creditPoweredBy)
                 .foregroundStyle(colours.words)
             HStack(alignment: .center, spacing: style.capped(4)) {
@@ -1356,11 +1371,13 @@ struct GkitCredit: View {
         // keeps the white words readable over a pale screen.
         .background {
             if onDim {
-                Capsule().fill(Color.black.opacity(GkitCredit.plateOpacity))
+                // Blurred, so the app's own words do not show through
+                // between these; the dark tint is over the blur. contrast
+                // leaves the blur out: over a pale app it only helps.
+                Capsule().fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .overlay(Capsule().fill(Color.black.opacity(GkitCredit.plateOpacity)))
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AuthScreenStrings.creditLabel)
-        .accessibilityIdentifier("auth.credit")
     }
 }
