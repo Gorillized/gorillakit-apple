@@ -27,20 +27,17 @@ struct WayIcon: View {
 }
 
 // MethodCircle is one way to sign in as a grey circle with its name
-// under it. The way the person used last is filled, with "Last used"
-// in small type above it.
+// under it.
 //
 // Apple's circle is Apple's logo-only button, in black and white
-// only. In light: white with a thin outline and a black logo; marked
-// "Last used" it is filled black with a white logo. In dark: always
+// only. In light: white with a thin outline and a black logo. In dark: always
 // white with a black logo (Apple's white style, which is the one for
-// dark grounds); "Last used" is said by the label alone. It is never
+// dark grounds). It is never
 // grey, never the accent, and its colours follow no custom palette.
 struct MethodCircle: View {
     let way: AuthScreenMethod
     let label: String
     let accessibilityLabel: String
-    var lastUsed: Bool = false
     var busy: Bool = false
     let identifier: String
     let action: () -> Void
@@ -48,13 +45,12 @@ struct MethodCircle: View {
     @Environment(\.isEnabled) private var isEnabled
 
     init(
-        way: AuthScreenMethod, label: String, accessibilityLabel: String, lastUsed: Bool = false,
+        way: AuthScreenMethod, label: String, accessibilityLabel: String,
         busy: Bool = false, identifier: String, action: @escaping () -> Void
     ) {
         self.way = way
         self.label = label
         self.accessibilityLabel = accessibilityLabel
-        self.lastUsed = lastUsed
         self.busy = busy
         self.identifier = identifier
         self.action = action
@@ -70,33 +66,20 @@ struct MethodCircle: View {
     }
 
     // colours of a way's circle. Apple's are fixed; the others come
-    // from the palette, and the last-used one from the accent.
-    static func colours(
-        _ way: AuthScreenMethod, lastUsed: Bool, dark: Bool, palette: AuthScreenPalette,
-        markFill: Color, markText: Color
-    ) -> Colours {
+    // from the palette.
+    static func colours(_ way: AuthScreenMethod, dark: Bool, palette: AuthScreenPalette) -> Colours {
         if way == .apple {
             let black = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1)
             let white = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
-            // In dark: Apple's white style, always; only the "Last
-            // used" label marks it. In light: white with a line
-            // around it at rest, filled black when last used.
-            if dark { return Colours(fill: white, ink: black, outline: nil) }
-            return Colours(
-                fill: lastUsed ? black : white,
-                ink: lastUsed ? white : black,
-                outline: lastUsed ? nil : black.opacity(0.2))
-        }
-        if lastUsed {
-            return Colours(fill: markFill, ink: markText, outline: nil)
+            // In dark: Apple's white style. In light: white with a
+            // line around it.
+            return Colours(fill: white, ink: black, outline: dark ? nil : black.opacity(0.2))
         }
         return Colours(fill: palette.fill, ink: palette.ink, outline: nil)
     }
 
     private var colours: Colours {
-        MethodCircle.colours(
-            way, lastUsed: lastUsed, dark: style.dark, palette: style.palette,
-            markFill: style.markFill, markText: style.markText)
+        MethodCircle.colours(way, dark: style.dark, palette: style.palette)
     }
 
     var body: some View {
@@ -104,18 +87,6 @@ struct MethodCircle: View {
         let colours = self.colours
         Button(action: action) {
             VStack(spacing: 7) {
-                if lastUsed {
-                    // In the column, so it takes its room: nothing over
-                    // it is overlapped, and it is never cut at the
-                    // card's edge.
-                    Text(AuthScreenStrings.lastUsed)
-                        .font(style.label(style.compact ? 12 : 10))
-                        .foregroundStyle(style.palette.faint)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.bottom, -2)
-                        .accessibilityHidden(true)
-                }
                 ZStack {
                     Circle().fill(colours.fill)
                     if let outline = colours.outline {
@@ -124,11 +95,6 @@ struct MethodCircle: View {
                     if busy {
                         WindowSpinner(color: colours.ink)
                     } else {
-                        if (way == .google || way == .claude) && lastUsed {
-                            // Google's and Claude's marks keep their own
-                            // colours and a white ground.
-                            Circle().fill(Color.white).frame(width: side * 0.62, height: side * 0.62)
-                        }
                         WayIcon(way)
                             .frame(width: style.methodIcon, height: style.methodIcon)
                             .foregroundStyle(colours.ink)
@@ -149,9 +115,83 @@ struct MethodCircle: View {
         }
         .buttonStyle(PressDim())
         .opacity(isEnabled || busy ? 1 : 0.5)
-        .accessibilityLabel(lastUsed
-            ? String(format: AuthScreenStrings.lastUsedAccessibility, accessibilityLabel) : accessibilityLabel)
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+// LastUsedButton is the way this person last signed in with, in the
+// circles layout: one button of the card's whole width above
+// everything else, with its icon beside the full wording, and "Last
+// used" in small type under it. It is painted as the classic layout's
+// buttons are (Apple's by Apple's rules), in the field's round shape.
+struct LastUsedButton: View {
+    let way: AuthScreenMethod
+    let title: String
+    var busy: Bool = false
+    let identifier: String
+    let action: () -> Void
+    private var style = WindowStyle()
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(
+        way: AuthScreenMethod, title: String, busy: Bool = false,
+        identifier: String, action: @escaping () -> Void
+    ) {
+        self.way = way
+        self.title = title
+        self.busy = busy
+        self.identifier = identifier
+        self.action = action
+    }
+
+    var body: some View {
+        let ink = ClassicMethodButton.ink(way, dark: style.dark, palette: style.palette)
+        VStack(spacing: 6) {
+            Button(action: action) {
+                HStack(spacing: 9) {
+                    Group {
+                        if busy {
+                            WindowSpinner(color: ink)
+                        } else {
+                            WayIcon(way).foregroundStyle(ink)
+                        }
+                    }
+                    .frame(width: 20, height: 20)
+                    Text(title)
+                        .font(way == .apple ? style.systemFont(16, .medium) : style.font(16, .medium))
+                        .foregroundStyle(ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: max(style.buttonHeight, WindowStyle.minTap))
+                // The outline is a filled capsule under a smaller one: a
+                // stroked one leaves a tick at each of its round ends.
+                .background {
+                    ZStack {
+                        Capsule().fill(style.palette.sheet)
+                        Capsule().fill(style.outline)
+                        Capsule().fill(style.palette.sheet).padding(1)
+                        Capsule().fill(ClassicMethodButton.ground(way, dark: style.dark)).padding(1)
+                    }
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressDim())
+            .opacity(isEnabled || busy ? 1 : 0.5)
+            .accessibilityLabel(String(format: AuthScreenStrings.lastUsedAccessibility, title))
+            .accessibilityIdentifier(identifier)
+            Text(AuthScreenStrings.lastUsed)
+                .font(style.label(12))
+                .foregroundStyle(style.palette.faint)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

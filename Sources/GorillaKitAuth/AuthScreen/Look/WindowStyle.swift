@@ -52,7 +52,7 @@ struct WindowStyle: DynamicProperty {
     var dark: Bool { theme.resolved(scheme) == .dark }
 
     // mainFill and mainText are the main buttons; markFill and
-    // markText the small things: ticks and the "Last used" circle.
+    // markText the small things: the ticks.
     var mainFill: Color { theme.mainFill(for: scheme) }
     var mainText: Color { theme.mainText(for: scheme) }
     var markFill: Color { theme.markFill(for: scheme) }
@@ -124,12 +124,14 @@ struct WindowStyle: DynamicProperty {
     // Controls are the sizes of what is pressed, as drawn.
     struct Controls: Equatable {
         var circle, column, columnGap, icon, label, corner, arrow, digit, digitGap: CGFloat
+        // columnRoom is how far apart one row's columns may stand.
+        var columnRoom: CGFloat?
 
         // On a phone everything pressed is drawn at 44 points or more,
         // not only its tap target: a control that looks small is hard
         // to press. Five circles, and six digits, fit a 393 point phone.
         static let phone = Controls(
-            circle: 56, column: 60, columnGap: 5, icon: 24, label: 13, corner: 44, arrow: 44, digit: 44, digitGap: 6)
+            circle: 56, column: 60, columnGap: 5, icon: 24, label: 13, corner: 44, arrow: 44, digit: 44, digitGap: 6, columnRoom: 20)
         static let full = Controls(
             circle: 48, column: 54, columnGap: 7, icon: 20, label: 11, corner: 30, arrow: 38, digit: 42, digitGap: 8)
     }
@@ -321,12 +323,21 @@ struct GrowingCard: Layout {
 // may be wider), else with its own left edge. The width the guide
 // hangs out by is the item's to spare: `overhang` is the most of it
 // the row lets past its edge. `centred` puts each line in the middle
-// of the width instead.
+// of the width instead. `roomiest` lets a single line's items stand up
+// to that far apart, as far as the width goes: never wrapping for it.
 struct FlowRow: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat = 8
     var overhang: CGFloat = 0
     var centred = false
+    var roomiest: CGFloat?
+
+    // gap is the space between the items of one line that needs `items`
+    // points for `count` of them: the most there is, within the two.
+    static func gap(items: CGFloat, count: Int, in width: CGFloat, least: CGFloat, most: CGFloat) -> CGFloat {
+        guard count > 1, width.isFinite else { return least }
+        return min(max((width - items) / CGFloat(count - 1), least), max(least, most))
+    }
 
     // lineX is where a centred line of `line` begins in `width`.
     static func lineX(line: CGFloat, in width: CGFloat) -> CGFloat { max(0, (width - line) / 2) }
@@ -356,12 +367,11 @@ struct FlowRow: Layout {
             for index in row.items {
                 var size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
                 size.width = min(size.width, bounds.width)
-                // Bottoms line up: a circle with "Last used" over it
-                // is taller than its neighbours.
+                // Bottoms line up.
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + row.height), anchor: .bottomLeading,
                     proposal: ProposedViewSize(width: size.width, height: size.height))
-                x += size.width + spacing
+                x += size.width + row.gap
             }
             y += row.height + lineSpacing
         }
@@ -371,6 +381,7 @@ struct FlowRow: Layout {
         var items: [Int] = []
         var width: CGFloat = 0
         var height: CGFloat = 0
+        var gap: CGFloat = 0
     }
 
     private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
@@ -389,6 +400,14 @@ struct FlowRow: Layout {
             row.items.append(index)
         }
         if !row.items.isEmpty { rows.append(row) }
+        for i in rows.indices { rows[i].gap = spacing }
+        if let roomiest, rows.count == 1 {
+            let between = CGFloat(rows[0].items.count - 1)
+            let items = rows[0].width - spacing * between
+            rows[0].gap = FlowRow.gap(
+                items: items, count: rows[0].items.count, in: width, least: spacing, most: roomiest)
+            rows[0].width = items + rows[0].gap * between
+        }
         return rows
     }
 }

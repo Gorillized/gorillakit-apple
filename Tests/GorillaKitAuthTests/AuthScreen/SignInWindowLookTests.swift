@@ -226,10 +226,9 @@ final class SignInWindowLookTests: XCTestCase {
         XCTAssertEqual(plain.markFill(for: .dark), white)
     }
 
-    // Apple's circle is black and white only: white with an outline in
-    // light and black with a hairline in dark; filled black in light
-    // and white in dark when Apple was used last. Never grey, never
-    // the accent, and no custom palette changes it.
+    // Apple's circle is white with a black logo, with an outline in
+    // light. Never grey, never the accent, and no custom palette
+    // changes it.
     func testApplesCircleIsBlackAndWhiteWhateverTheAccentAndPalette() {
         let black = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1)
         let white = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
@@ -237,28 +236,18 @@ final class SignInWindowLookTests: XCTestCase {
         let odd = AuthScreenPalette(
             sheet: pink, ink: pink, muted: pink, hairline: pink, faint: pink, action: pink, actionText: pink,
             error: pink, fill: pink)
-        func colours(_ way: AuthScreenMethod, lastUsed: Bool, dark: Bool) -> MethodCircle.Colours {
-            MethodCircle.colours(way, lastUsed: lastUsed, dark: dark, palette: odd, markFill: pink, markText: pink)
+        func colours(_ way: AuthScreenMethod, dark: Bool) -> MethodCircle.Colours {
+            MethodCircle.colours(way, dark: dark, palette: odd)
         }
-        let restLight = colours(.apple, lastUsed: false, dark: false)
-        XCTAssertEqual(restLight.fill, white)
-        XCTAssertEqual(restLight.ink, black)
-        XCTAssertNotNil(restLight.outline)
-        let restDark = colours(.apple, lastUsed: false, dark: true)
-        // In dark it is Apple's white style, always: last used or not,
-        // the same circle (the label alone says "Last used").
-        XCTAssertEqual(restDark.fill, white)
-        XCTAssertEqual(restDark.ink, black)
-        XCTAssertNil(restDark.outline)
-        let usedLight = colours(.apple, lastUsed: true, dark: false)
-        XCTAssertEqual(usedLight.fill, black)
-        XCTAssertEqual(usedLight.ink, white)
-        let usedDark = colours(.apple, lastUsed: true, dark: true)
-        XCTAssertEqual(usedDark, restDark)
-        // The others follow the palette, and the accent when used last.
-        XCTAssertEqual(colours(.passkey, lastUsed: false, dark: false).fill, pink)
-        XCTAssertEqual(colours(.passkey, lastUsed: true, dark: true).fill, pink)
-        XCTAssertNil(colours(.passkey, lastUsed: false, dark: true).outline)
+        XCTAssertEqual(colours(.apple, dark: false).fill, white)
+        XCTAssertEqual(colours(.apple, dark: false).ink, black)
+        XCTAssertNotNil(colours(.apple, dark: false).outline)
+        XCTAssertEqual(colours(.apple, dark: true).fill, white)
+        XCTAssertEqual(colours(.apple, dark: true).ink, black)
+        XCTAssertNil(colours(.apple, dark: true).outline)
+        // The others follow the palette.
+        XCTAssertEqual(colours(.passkey, dark: false).fill, pink)
+        XCTAssertNil(colours(.passkey, dark: true).outline)
     }
 
     // In classic dark every way's button has one look: black, with
@@ -313,6 +302,10 @@ final class SignInWindowLookTests: XCTestCase {
         // A phone's row of circles is centred; one too wide stays in.
         XCTAssertEqual(FlowRow.lineX(line: 190, in: 329), 69.5)
         XCTAssertEqual(FlowRow.lineX(line: 400, in: 329), 0)
+        // Few circles stand well apart; five still share one row.
+        XCTAssertEqual(FlowRow.gap(items: 180, count: 3, in: 329, least: 5, most: 20), 20)
+        XCTAssertEqual(FlowRow.gap(items: 300, count: 5, in: 329, least: 5, most: 20), 7.25)
+        XCTAssertEqual(FlowRow.gap(items: 60, count: 1, in: 329, least: 5, most: 20), 5)
         // What is pressed on a phone is drawn at 44 or more, and five
         // ways in and six digits fit one row of a 393 point phone.
         let phone = WindowStyle.Controls.phone
@@ -372,6 +365,20 @@ final class SignInWindowLookTests: XCTestCase {
         await vm.signInWithApple()
         guard case .signedIn = vm.state else { return XCTFail("state is \(vm.state)") }
         XCTAssertEqual(LastUsedStore(config: config, defaults: defaults).method, .apple)
+    }
+
+    // The way last used is the big button, and leaves the circles; the
+    // others keep their order. The email stays a field.
+    func testTheWayLastUsedLeavesTheRowOfCircles() {
+        let ways: [AuthScreenMethod] = [.apple, .magicLink, .google, .passkey, .agent]
+        let google = FirstView.split(ways, lastUsed: .google)
+        XCTAssertEqual(google.first, .google)
+        XCTAssertEqual(google.others, [.apple, .passkey, .agent])
+        for last in [nil, .magicLink, .password, .agent, .github] as [AuthScreenMethod?] {
+            let none = FirstView.split(ways, lastUsed: last)
+            XCTAssertNil(none.first)
+            XCTAssertEqual(none.others, [.apple, .google, .passkey, .agent])
+        }
     }
 
     func testLastUsedIsPerProjectAndNeverTheAgent() {

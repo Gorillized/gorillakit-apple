@@ -13,8 +13,8 @@ import SwiftUI
 // the layout is `circles`, there is no accent, and no name shows.
 //
 // The window is black, white and greys. An accent, when there is one,
-// fills the main buttons (in light; in dark they are white), the ticks
-// and the "Last used" circle, rings the field in use, and in the
+// fills the main buttons (in light; in dark they are white), the ticks,
+// rings the field in use, and in the
 // classic layout colours the links; nothing else. The Apple button is
 // never tinted.
 public struct AuthScreenTheme: Equatable, Sendable {
@@ -160,8 +160,7 @@ public struct AuthScreenTheme: Equatable, Sendable {
         return text(on: mainFill(for: scheme), scheme: scheme)
     }
 
-    // markFill is what fills the small things: the ticks and, in the
-    // circles layout, the "Last used" button. It is the accent, in
+    // markFill is what fills the small things: the ticks. It is the accent, in
     // dark as accentColor gives it; else the palette's action colour.
     public func markFill(for scheme: ColorScheme) -> Color {
         accent == nil ? palette(for: scheme).action : accentColor(for: scheme)
@@ -261,7 +260,7 @@ public struct AuthScreenPalette: Equatable, Sendable {
     // chips.
     public var fill: Color
     // action and actionText are the main button where there is no
-    // accent, and always the Apple button marked "Last used".
+    // accent.
     public var action: Color
     public var actionText: Color
     // error is the colour of an error's line.

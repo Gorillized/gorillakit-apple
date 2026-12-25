@@ -381,9 +381,14 @@ private struct CardBox<Content: View>: View {
 struct FirstView: View {
     @ObservedObject var viewModel: AuthScreenViewModel
     private var style = WindowStyle()
+    // lastUsedAtStart is the way last used as this screen opened: a
+    // sign-in that succeeds records its own, and the buttons must not
+    // change places under the person while the window goes on.
+    @State private var lastUsedAtStart: AuthScreenMethod?
 
     init(viewModel: AuthScreenViewModel) {
         self.viewModel = viewModel
+        _lastUsedAtStart = State(initialValue: viewModel.lastUsed)
     }
 
     private var signUp: Bool { viewModel.view == .signUp }
@@ -415,6 +420,17 @@ struct FirstView: View {
     // firstTitle is the head of the circles screen.
     static func firstTitle(appName: String) -> String {
         appName.isEmpty ? AuthScreenStrings.signInTitle : String(format: AuthScreenStrings.firstTitle, appName)
+    }
+
+    // split takes the way last used out of the row of circles: it is
+    // the big button above everything. The email is a field and stays
+    // one, and the agent is never a way last used.
+    static func split(
+        _ ways: [AuthScreenMethod], lastUsed: AuthScreenMethod?
+    ) -> (first: AuthScreenMethod?, others: [AuthScreenMethod]) {
+        let buttons = ways.filter { !$0.isEmail }
+        guard let lastUsed, lastUsed != .agent, buttons.contains(lastUsed) else { return (nil, buttons) }
+        return (lastUsed, buttons.filter { $0 != lastUsed })
     }
 
     // focusesEmail: the field takes the keyboard as the window opens.
@@ -451,7 +467,23 @@ struct FirstView: View {
                         .font(style.small)
                         .foregroundStyle(style.palette.muted)
                 } else {
-                    let others = viewModel.orderedWays.filter { !$0.isEmail }
+                    let split = FirstView.split(viewModel.orderedWays, lastUsed: lastUsedAtStart)
+                    let others = split.others
+                    if let way = split.first {
+                        LastUsedButton(
+                            way: way,
+                            title: FirstView.fullName(way),
+                            busy: busy(way),
+                            identifier: FirstView.identifier(way),
+                            action: { press(way) })
+                            .disabled(viewModel.isBusy)
+                        if way == .passkey, viewModel.noPasskeyHere {
+                            noPasskey
+                        }
+                        if viewModel.showsEmail || !others.isEmpty {
+                            OrDivider()
+                        }
+                    }
                     // The field is above the circles whatever the
                     // order; the order orders the circles.
                     if viewModel.showsEmail {
@@ -468,10 +500,10 @@ struct FirstView: View {
                             buttonTitle: AuthScreenStrings.continueButton,
                             identifier: "auth.email",
                             focuses: FirstView.focusesEmail,
-                            lastUsed: viewModel.orderedWays.contains { $0.isEmail && viewModel.isLastUsed($0) },
+                            lastUsed: lastUsedAtStart?.isEmail ?? false,
                             onSubmit: { Task { await viewModel.submitEmail() } })
                             .disabled(viewModel.isBusy && viewModel.activity != .email)
-                        if !others.isEmpty {
+                        if !others.isEmpty && split.first == nil {
                             OrDivider()
                         }
                     }
@@ -483,7 +515,7 @@ struct FirstView: View {
                         // under it; on a phone the lines are centred.
                         FlowRow(
                             spacing: style.controls.columnGap, lineSpacing: 12, overhang: style.cardPadH - 4,
-                            centred: style.compact
+                            centred: style.compact, roomiest: style.controls.columnRoom
                         ) {
                             ForEach(others, id: \.self) { way in
                                 circle(way)
@@ -491,7 +523,7 @@ struct FirstView: View {
                         }
                         .disabled(viewModel.isBusy)
                     }
-                    if viewModel.noPasskeyHere {
+                    if viewModel.noPasskeyHere && split.first != .passkey {
                         noPasskey
                     }
                 }
@@ -520,7 +552,6 @@ struct FirstView: View {
             way: way,
             label: FirstView.shortName(way),
             accessibilityLabel: FirstView.spokenName(way),
-            lastUsed: viewModel.isLastUsed(way),
             busy: busy(way),
             identifier: FirstView.identifier(way),
             action: { press(way) })

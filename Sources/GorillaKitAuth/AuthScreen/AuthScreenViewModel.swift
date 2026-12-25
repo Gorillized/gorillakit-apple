@@ -145,7 +145,7 @@ public final class AuthScreenViewModel: ObservableObject {
     @Published public private(set) var look: SignInLook?
     // lastUsed is the way this person last signed in to this project
     // on this device; nil on a device with no record. It marks one
-    // button "Last used" and never moves anything. Never `.agent`.
+    // button "Last used" (in `circles` it is the wide one on top). Never `.agent`.
     @Published public private(set) var lastUsed: AuthScreenMethod?
     // agentDeclined are the permissions the person turned off for the
     // agent they connected last, for the last step to name.
