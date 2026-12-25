@@ -50,6 +50,12 @@ public struct AuthConfig: Sendable {
     // the app's Info.plist. Without it, or with an http(s) address,
     // these ways to sign in are not offered.
     public var signInReturnURL: URL?
+    // opensEmailLinks is true in an app that opens the link of a sign-in
+    // email itself (a Universal Link given to handleUniversalLink).
+    // AuthScreen then asks for emails with the link beside the code.
+    // Otherwise the link would open a browser and sign in there, so the
+    // email has the code alone.
+    public var opensEmailLinks = false
     public var keychainService: String
     public var keychainAccessGroup: String?
     // refreshLeeway is capped at half an access token's lifetime, or a

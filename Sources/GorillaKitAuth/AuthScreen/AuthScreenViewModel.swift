@@ -961,7 +961,7 @@ public final class AuthScreenViewModel: ObservableObject {
         let kind = codeKind
         await run(.email, pending: nil) {
             let service = try await self.asking {
-                try await self.client.requestMagicLink(email: address, kind: kind)
+                try await self.client.requestMagicLink(email: address, kind: kind, codeOnly: !self.client.config.opensEmailLinks)
             }
             self.enterCodeStep(EmailCodeEntry(email: address, sentAt: Date(), mailService: service))
             return false
@@ -1227,7 +1227,7 @@ public final class AuthScreenViewModel: ObservableObject {
         let kind = codeKind
         await run(.resend, pending: nil) {
             let service = try await self.asking {
-                try await self.client.requestMagicLink(email: entry.email, kind: kind)
+                try await self.client.requestMagicLink(email: entry.email, kind: kind, codeOnly: !self.client.config.opensEmailLinks)
             }
             self.enterCodeStep(EmailCodeEntry(
                 email: entry.email, sentAt: Date(), resent: true, mailService: service))

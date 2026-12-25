@@ -14,8 +14,8 @@ public enum FactorKind: String, CaseIterable, Sendable, Hashable {
     case claude
     case chatgpt
     case passkey
-    // magicLink is sign-in by email: a six-digit code to type, with a
-    // link in the same email that works too.
+    // magicLink is sign-in by email: a six-digit code to type, and
+    // where AuthConfig.opensEmailLinks is set a link beside it.
     case magicLink
     case password
 

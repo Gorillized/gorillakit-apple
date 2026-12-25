@@ -1963,21 +1963,25 @@ public struct PostMagicLinkRedeemResponse: Codable, Sendable {
 }
 
 public struct PostMagicLinkRequest: Codable, Sendable {
+    public let codeOnly: Bool?
     public let email: String
     public let kind: String
     public let redirectTo: String?
 
     private enum CodingKeys: String, CodingKey {
+        case codeOnly = "code_only"
         case email
         case kind
         case redirectTo = "redirect_to"
     }
 
     public init(
+        codeOnly: Bool? = nil,
         email: String,
         kind: String,
         redirectTo: String? = nil
     ) {
+        self.codeOnly = codeOnly
         self.email = email
         self.kind = kind
         self.redirectTo = redirectTo

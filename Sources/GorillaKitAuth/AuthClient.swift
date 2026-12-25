@@ -553,8 +553,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     }
 
     // signInWithEmailCode redeems the six-digit code from a sign-in or
-    // sign-up email (requestMagicLink sends it with the link), for a
-    // person reading the email on another device. A code works once,
+    // sign-up email (see requestMagicLink). A code works once,
     // for five tries, until its link expires; only the newest email's
     // works. A code that is wrong, used, expired or out of tries throws
     // AuthError.emailCodeInvalid. Returns true when the code made the
@@ -1104,7 +1103,10 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // succeeds (server returns 202 even for unknown emails per the
     // no-enumeration rule). `kind` is one of "signin", "signup",
     // "email_verify", "password_reset"; `redirectTo` is forwarded into
-    // the issued link's `redirect_to` claim.
+    // the issued link's `redirect_to` claim. `codeOnly` asks for a sign-in
+    // or sign-up email with its code and no link: the link opens a browser
+    // and signs in there, not in the app. AuthScreen asks so, unless
+    // AuthConfig.opensEmailLinks is set.
     //
     // Returns the mail service of the address's domain, to say where it
     // puts an email that is not in the inbox: "icloud", "gmail", or nil
@@ -1113,9 +1115,11 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     public func requestMagicLink(
         email: String,
         kind: String = "signin",
-        redirectTo: String? = nil
+        redirectTo: String? = nil,
+        codeOnly: Bool = false
     ) async throws -> String? {
-        let req = PostMagicLinkRequest(email: email, kind: kind, redirectTo: redirectTo)
+        let req = PostMagicLinkRequest(
+            codeOnly: codeOnly ? true : nil, email: email, kind: kind, redirectTo: redirectTo)
         let data = try await postJSONIgnoringResponse(
             path: "/v1/sessions/magic_link/request",
             body: req,

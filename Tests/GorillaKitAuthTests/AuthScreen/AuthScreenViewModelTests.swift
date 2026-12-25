@@ -282,6 +282,7 @@ final class AuthScreenViewModelTests: XCTestCase {
         guard case .emailCode(let entry) = vm.state else { return XCTFail("state is \(vm.state)") }
         XCTAssertEqual(entry.email, "alex@example.com")
         XCTAssertEqual(body(of: "/v1/sessions/magic_link/request")?["kind"] as? String, "signup")
+        XCTAssertEqual(body(of: "/v1/sessions/magic_link/request")?["code_only"] as? Bool, true, "no link in an app's email")
 
         await vm.submitCode("482 915")
         guard case .signedIn = vm.state else { return XCTFail("state is \(vm.state)") }
@@ -777,6 +778,24 @@ final class AuthScreenViewModelTests: XCTestCase {
         let requests = URLProtocolStub.recordedRequests().filter { $0.url?.path == "/v1/sessions/magic_link/request" }
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(body(of: "/v1/sessions/magic_link/request", last: true)?["kind"] as? String, "signin")
+        XCTAssertEqual(body(of: "/v1/sessions/magic_link/request", last: true)?["code_only"] as? Bool, true)
+    }
+
+    // An app that opens emailed links itself keeps them, in the first
+    // email and in the next.
+    func testAnAppThatOpensEmailLinksKeepsThem() async {
+        URLProtocolStub.reset { _ in .init(statusCode: 202, data: Data()) }
+        var config = AuthConfig.test(baseURL: baseURL, keychainService: keychainService)
+        config.opensEmailLinks = true
+        let vm = makeViewModel(methods: [.magicLink], client: makeClient(config: config))
+        vm.email = "alex@example.com"
+        await vm.continueWithEmail()
+        await vm.resendCode()
+        let requests = URLProtocolStub.recordedRequests().filter { $0.url?.path == "/v1/sessions/magic_link/request" }
+        XCTAssertEqual(requests.count, 2)
+        for last in [false, true] {
+            XCTAssertNil(body(of: "/v1/sessions/magic_link/request", last: last)?["code_only"])
+        }
     }
 
     func testAskingForCodesTooOftenSaysHowLongToWait() async {
