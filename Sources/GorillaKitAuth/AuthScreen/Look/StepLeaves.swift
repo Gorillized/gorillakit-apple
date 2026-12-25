@@ -31,7 +31,7 @@ extension AuthScreenViewModel {
         case "mfa", "agentCode": return gone(.back, .under(AuthScreenStrings.useAnotherMethod))
         case "noAccount": return gone(.back, .under(AuthScreenStrings.useAnotherEmail))
         case "restore": return gone(.back, .under(AuthScreenStrings.cancel))
-        case "identity": return gone(.back, .under(AuthScreenStrings.back))
+        case "identity", "otherWays", "findAccount": return gone(.back, .under(AuthScreenStrings.back))
         // The steps left by the X keep it.
         case "entry", "terms", "agentApproval":
             return closes
@@ -58,6 +58,10 @@ extension AuthScreenViewModel {
                         action: { [weak self] in self?.backToAgentCode() })
                 }
                 return closeLeave
+            case .otherWays:
+                return StepLeave(
+                    kind: .back, title: AuthScreenStrings.back, classic: .under(AuthScreenStrings.back),
+                    identifier: "auth.back", action: { [weak self] in self?.goBack() })
             case .password:
                 return StepLeave(
                     kind: .back, title: AuthScreenStrings.back, classic: .beside(AuthScreenStrings.change),
@@ -67,7 +71,7 @@ extension AuthScreenViewModel {
             return StepLeave(
                 kind: .back, title: AuthScreenStrings.back, classic: .under(AuthScreenStrings.useAnotherEmail),
                 // Circles draws a Back button, and the link apart from it.
-                identifier: layout == .circles ? "auth.back" : "auth.noAccount.anotherEmail",
+                identifier: layout.smallCard ? "auth.back" : "auth.noAccount.anotherEmail",
                 action: { [weak self] in self?.goBack() })
         case .emailCode:
             return StepLeave(
@@ -92,11 +96,11 @@ extension AuthScreenViewModel {
         case .mfaPrompt:
             return StepLeave(
                 kind: .back, title: AuthScreenStrings.back, classic: .under(AuthScreenStrings.useAnotherMethod),
-                identifier: "auth.useAnotherWay", action: { [weak self] in self?.useAnotherWay() })
+                identifier: "auth.useAnotherWay", action: { [weak self] in self?.goBack() })
         case .restorePrompt:
             return StepLeave(
                 kind: .back, title: AuthScreenStrings.cancel, classic: .under(AuthScreenStrings.cancel),
-                identifier: "auth.restore.cancel", action: { [weak self] in self?.useAnotherWay() })
+                identifier: "auth.restore.cancel", action: { [weak self] in self?.goBack() })
         case .identityPrompt:
             return StepLeave(
                 kind: .back, title: AuthScreenStrings.back, classic: .under(AuthScreenStrings.back),

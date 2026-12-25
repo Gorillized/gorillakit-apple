@@ -10,7 +10,7 @@ import SwiftUI
 //
 // What the theme leaves unset comes from the project's own settings
 // (`look` of GET /v1/sign_in_options, see `resolving`); with neither,
-// the layout is `circles`, there is no accent, and no name shows.
+// the layout is `simple`, there is no accent, and no name shows.
 //
 // The window is black, white and greys. An accent, when there is one,
 // fills the main buttons and the wide "Last used" one (in light; in
@@ -19,8 +19,8 @@ import SwiftUI
 // classic layout colours the links; nothing else. The Apple button is
 // never tinted.
 public struct AuthScreenTheme: Equatable, Sendable {
-    // layout chooses between the two layouts. Nil is the project's
-    // choice, else `circles`.
+    // layout chooses between the layouts. Nil is the project's
+    // choice, else `simple`.
     public var layout: AuthScreenLayout?
     // appName is the app's name, used in the window's words and read
     // out with the logo. Empty is the project's name, else none.
@@ -83,7 +83,7 @@ public struct AuthScreenTheme: Equatable, Sendable {
         self.maxWidth = maxWidth
     }
 
-    // default sets nothing: the project's look, else circles in black
+    // default sets nothing: the project's look, else simple in black
     // and white, system fonts, light or dark with the device.
     public static let `default` = AuthScreenTheme()
 
@@ -121,8 +121,8 @@ public struct AuthScreenTheme: Equatable, Sendable {
     public var creditShown: Bool { showsCredit ?? true }
 
     // effectiveLayout is the layout that draws: the one set, else
-    // circles.
-    public var effectiveLayout: AuthScreenLayout { layout ?? .circles }
+    // simple.
+    public var effectiveLayout: AuthScreenLayout { layout ?? .simple }
 
     // palette is the palette for a colour scheme, after `appearance`.
     public func palette(for scheme: ColorScheme) -> AuthScreenPalette {

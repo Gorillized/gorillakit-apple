@@ -43,7 +43,7 @@ public final class AuthScreenViewModel: ObservableObject {
         case terms(TermsPrompt)
         case mfaPrompt(pending: PrimaryPending)
         case restorePrompt(pending: PrimaryPending)
-        // identityPrompt: "No account yet", or "You already have an
+        // identityPrompt: "Create your account", or "You already have an
         // account", after Apple, Google or a provider.
         case identityPrompt(IdentityPrompt)
         case connected(ConnectedIdentity)
@@ -87,6 +87,9 @@ public final class AuthScreenViewModel: ObservableObject {
     // EntryStep is a step inside `.entry`.
     public enum EntryStep: Equatable, Sendable {
         case first
+        // otherWays: the ways to sign in behind "Other ways", in the
+        // `simple` layout.
+        case otherWays
         case password
     }
 
@@ -108,8 +111,7 @@ public final class AuthScreenViewModel: ObservableObject {
     }
     @Published public private(set) var view: AuthScreenView
     // entryStep is where the person is inside `.entry`: the first
-    // screen, the email step (the circles layout has one; classic has
-    // the field on the first screen) or the password step, which is
+    // screen, the other ways to sign in, or the password step, which is
     // always a step of its own after the email.
     @Published public private(set) var entryStep: EntryStep = .first {
         didSet { noteStep() }
@@ -161,7 +163,7 @@ public final class AuthScreenViewModel: ObservableObject {
     // turns the other way.
     public private(set) var goesBack = false
     // mergesSignUp: signing in and signing up are one screen (the
-    // circles layout), so an emailed code makes the account when the
+    // simple and circles layouts), so an emailed code makes the account when the
     // address has none. The window sets it from its layout. While it
     // is set there is no Sign up view: a window opened in `.signUp`
     // mode shows the same one screen, with every way to sign in, and a
@@ -213,6 +215,15 @@ public final class AuthScreenViewModel: ObservableObject {
     private let explicitOrder: [AuthScreenMethod]?
     private var serverOrder: [AuthScreenMethod] = []
     private let lastUsedStore: LastUsedStore
+    private let layoutStore: LayoutStore
+    // lastLayout is the layout the project asked for last, on this device,
+    // to draw before auth has answered.
+    private(set) var lastLayout: AuthScreenLayout?
+    // awaitsLayout: this device has never opened the project's window, so
+    // its layout is not known. The first screen waits for it, with the
+    // spinner, for layoutPatience at most.
+    @Published private(set) var awaitsLayout = false
+    private let layoutPatience: Duration
     // attemptMethod is the way the sign-in under way began with; it
     // becomes "last used" when the session opens.
     private var attemptMethod: AuthScreenMethod?
@@ -225,6 +236,9 @@ public final class AuthScreenViewModel: ObservableObject {
     // lastSubmittedCode is the last code sent for the email on screen;
     // the same digits are not sent again by typing alone.
     private var lastSubmittedCode: String?
+    // codeGoesByItself: the code was whole a moment ago and is about to be
+    // sent.
+    private var codeGoesByItself = false
     private var googleClientIDs: [String] = []
     // attemptTerms is the terms version the person ticked when the
     // sign-in under way began; it goes with every request of that
@@ -248,12 +262,24 @@ public final class AuthScreenViewModel: ObservableObject {
     private(set) var attempt = SignInAttempt()
     // cancelled: the person closed the window, by its X.
     private var cancelled = false
+    // closings counts the closed windows; showing one again does not
+    // reset it, as it does `cancelled`. One that closed by itself with
+    // the sign-in kept is not counted.
+    private var closings = 0
     // noAccountPending is the right code, or the link, of an address
     // with no account, kept to make the account with.
     private var noAccountPending: PrimaryPending?
+    // waitingLink is an emailed link opened while a request was under way.
+    private var waitingLink: (token: String, email: String)?
     // held is the Apple or Google sign-in of the last identityPrompt. It
     // is linked once the person has signed in another way. In memory only.
-    private var held: HeldIdentity?
+    private var held: HeldIdentity? {
+        didSet { if held == nil { finding = nil } }
+    }
+    // finding is the question the person left by "Find it", for
+    // Back from the code or the password to return to. Given up with what
+    // is held.
+    private var finding: IdentityPrompt?
     private var screenIsGone = false
     private var screenShown: UUID?
     // attemptCreates: the sign-in under way was begun as a sign-up, so
@@ -305,6 +331,7 @@ public final class AuthScreenViewModel: ObservableObject {
         google: GoogleSignInProvider?,
         uptime: @escaping @Sendable () -> TimeInterval,
         defaults: UserDefaults = .standard,
+        layoutPatience: Duration = .seconds(2),
         agentCode: String? = nil,
         onComplete: @escaping (Session) -> Void,
         onCancel: (() -> Void)?
@@ -317,6 +344,9 @@ public final class AuthScreenViewModel: ObservableObject {
         self.explicitOrder = methodOrder
         self.lastUsedStore = LastUsedStore(config: client.config, defaults: defaults)
         self.lastUsed = lastUsedStore.method
+        self.layoutStore = LayoutStore(config: client.config, defaults: defaults)
+        self.lastLayout = layoutStore.layout
+        self.layoutPatience = layoutPatience
         self.google = google
         self.uptime = uptime
         self.onComplete = onComplete
@@ -363,6 +393,7 @@ public final class AuthScreenViewModel: ObservableObject {
             auth: auth, mode: mode, methods: methods, methodOrder: methodOrder, google: google,
             agentCode: agentCode, onComplete: onComplete, onCancel: onCancel)
         made.onAgentOutcome = onAgentOutcome
+        made.waitForLayout()
         return made
     }
 
@@ -403,6 +434,14 @@ public final class AuthScreenViewModel: ObservableObject {
     // not offer, and still asks for the terms.
     public func loadOptions() async {
         guard mode != .mfaEnrol else { return }
+        let patience = Task {
+            try await Task.sleep(for: layoutPatience)
+            awaitsLayout = false
+        }
+        defer {
+            patience.cancel()
+            awaitsLayout = false
+        }
         do {
             apply(try await client.signInOptions())
         } catch {
@@ -414,12 +453,34 @@ public final class AuthScreenViewModel: ObservableObject {
         }
     }
 
+    // waitForLayout is for a window that asks for the options as it
+    // appears.
+    func waitForLayout() {
+        awaitsLayout = lastLayout == nil && mode != .mfaEnrol
+    }
+
+    // resolving is the app's theme with what the project, or else the
+    // last answer on this device, says of the layout.
+    func resolving(_ theme: AuthScreenTheme) -> AuthScreenTheme {
+        var out = theme.resolving(look)
+        if out.layout == nil { out.layout = lastLayout }
+        return out
+    }
+
+    // isLoading: the first screen shows the spinner. theme is resolved.
+    func isLoading(_ theme: AuthScreenTheme) -> Bool {
+        methods == nil || (awaitsLayout && theme.layout == nil)
+    }
+
     private func apply(_ options: SignInOptionsResponse) {
         if explicitMethods == nil {
             methods = Set(options.methods.compactMap(FactorKind.init(method:)))
         }
         serverOrder = options.methods.compactMap(AuthScreenMethod.init(method:))
         look = client.cachedSignInLook
+        let layout = look?.layoutValue ?? .simple
+        layoutStore.remember(layout)
+        lastLayout = layout
         googleClientIDs = options.googleClientIds
         // `agent` is no way to sign in: it is the row that opens the
         // code step, whatever rows the app chose.
@@ -542,8 +603,29 @@ public final class AuthScreenViewModel: ObservableObject {
         noPasskeyHere = false
     }
 
-    // showFirstStep goes back to the first screen from the password
-    // step. The typed email stays.
+    // otherWays are the ways behind "Other ways" in the `simple` layout:
+    // all but the email and Apple, which stand on its first screen. Without
+    // email every way stands there, and there are none behind.
+    public var otherWays: [AuthScreenMethod] {
+        guard showsEmail else { return [] }
+        return orderedWays.filter { !$0.isEmail && $0 != .apple }
+    }
+
+    // appleStandsFirst: Continue with Apple is under the email field on the
+    // `simple` layout's first screen.
+    public var appleStandsFirst: Bool { showsEmail && orderedWays.contains(.apple) }
+
+    // showOtherWays is "Other ways".
+    public func showOtherWays() {
+        guard case .entry = state, entryStep == .first, activity == nil, !otherWays.isEmpty else { return }
+        error = nil
+        entryProblem = nil
+        noPasskeyHere = false
+        entryStep = .otherWays
+    }
+
+    // showFirstStep goes back to the first screen from "Other ways" or
+    // the password step. The typed email stays.
     public func showFirstStep() {
         guard case .entry = state, activity == nil else { return }
         error = nil
@@ -581,14 +663,25 @@ public final class AuthScreenViewModel: ObservableObject {
     // person is. From the code or the password it goes to the first
     // screen, with the address still in its field to correct.
     public func goBack() {
+        // While a provider's page is up, Back leaves the page and stays
+        // on the step the person pressed its button on.
+        if waitsForProvider {
+            cancelProviderStep()
+            return
+        }
         guard activity == nil else { return }
+        if backToTheQuestion() { return }
         // Back gives up what the person was doing, connecting an account
-        // included.
+        // included; but not from "Other ways", which is still choosing.
+        if case .entry = state, entryStep == .otherWays {
+            showFirstStep()
+            return
+        }
         held = nil
         switch state {
         case .entry:
             switch entryStep {
-            case .password:
+            case .otherWays, .password:
                 showFirstStep()
             case .first:
                 backToAgentCode()
@@ -659,6 +752,30 @@ public final class AuthScreenViewModel: ObservableObject {
         }
     }
 
+    // signInWithGoogleInstead is "Continue with Google" beside the code
+    // sent to a Gmail address. Closed or failed, it leaves the code step
+    // as it was, and the code is the way in again.
+    public func signInWithGoogleInstead() async {
+        guard case .emailCode(let entry) = state, entry.offersGoogle, entry.phase != .noAccount,
+              activity == nil else { return }
+        // "That code isn't right" is not about Google.
+        codeEdited()
+        let before = (method: attemptMethod, terms: attemptTerms, creates: attemptCreates)
+        await signInWithGoogle()
+        if case .emailCode = state {
+            (attemptMethod, attemptTerms, attemptCreates) = before
+        }
+    }
+
+    // offersGoogle: Google itself keeps the address's mail, going by its
+    // domain alone, and Google is a way in here. Not for someone who just
+    // came from a Google account that has no account.
+    private func offersGoogle(for address: String) -> Bool {
+        guard view == .signIn, held?.kind != .google, orderedWays.contains(.google),
+              let domain = address.split(separator: "@").last?.lowercased() else { return false }
+        return domain == "gmail.com" || domain == "googlemail.com"
+    }
+
     // signInWithProvider takes the person to the provider's page and
     // signs in with what they come back with. Closing the page leaves
     // them on the first screen, with no error.
@@ -712,7 +829,7 @@ public final class AuthScreenViewModel: ObservableObject {
     var waitsForProvider: Bool { providerStep != nil }
 
     // cancelProviderStep takes the provider's page away. The window is
-    // then on its first screen again.
+    // then on the step it was opened from.
     func cancelProviderStep() {
         providerStep?.cancel()
     }
@@ -728,6 +845,11 @@ public final class AuthScreenViewModel: ObservableObject {
         place.left = true
         client.release(self)
         cancelProviderStep()
+        // A sign-in kept for the next opening keeps its link too.
+        if !nobodyWatches {
+            waitingLink = nil
+            closings += 1
+        }
         reportConnected()
         if activity == nil, !nobodyWatches {
             // The window is closed: what Apple or Google gave goes too.
@@ -793,6 +915,7 @@ public final class AuthScreenViewModel: ObservableObject {
     // it left for the person (a step, or an error to read) waits for the
     // next opening, from now on; with nothing left the client lets go.
     private func attemptEnded() {
+        redeemWaitingLink()
         guard nobodyWatches else { return }
         if isUnderWay || error != nil {
             client.keep(self)
@@ -821,6 +944,7 @@ public final class AuthScreenViewModel: ObservableObject {
         agentSwitchAsked = false
         agentCode = AgentUserCode()
         noAccountPending = nil
+        waitingLink = nil
         held = nil
         attemptMethod = nil
         lastSubmittedCode = nil
@@ -900,8 +1024,8 @@ public final class AuthScreenViewModel: ObservableObject {
 
     // signInWithPasskey signs in with a passkey on the Sign in view and
     // makes an account with a new one on the Sign up view, named by the
-    // typed email when there is one. The one screen of the circles
-    // layout is the Sign in view: a passkey there never makes an
+    // typed email when there is one. The one screen of the small
+    // card is the Sign in view: a passkey there never makes an
     // account.
     //
     // On an iPhone or iPad it asks for this device's own passkeys: with
@@ -959,10 +1083,12 @@ public final class AuthScreenViewModel: ObservableObject {
         // account is asked about first.
         codeKind = view == .signUp ? "signup" : "signin"
         let kind = codeKind
+        let question = questionLeft
         await run(.email, pending: nil) {
             let service = try await self.asking {
                 try await self.client.requestMagicLink(email: address, kind: kind, codeOnly: !self.client.config.opensEmailLinks)
             }
+            self.finding = question
             self.enterCodeStep(EmailCodeEntry(email: address, sentAt: Date(), mailService: service))
             return false
         }
@@ -989,11 +1115,11 @@ public final class AuthScreenViewModel: ObservableObject {
         }
     }
 
-    // beginAttempt notes what the person agreed to as a sign-in starts
-    // from one of the two first views.
+    // beginAttempt notes what the person agreed to as a sign-in starts:
+    // from one of the first views, or with Google from the code step.
     private func beginAttempt(_ method: AuthScreenMethod) {
         switch state {
-        case .entry, .identityPrompt: break
+        case .entry, .emailCode, .identityPrompt: break
         default: return
         }
         cancelled = false
@@ -1019,12 +1145,16 @@ public final class AuthScreenViewModel: ObservableObject {
     // MARK: - The emailed code
 
     // enterCodeStep shows the step for a code sent just now, or, with
-    // expired, for one that is known to be dead.
-    private func enterCodeStep(_ entry: EmailCodeEntry) {
+    // expired, for one that is known to be dead. With `before`, the step on
+    // screen, it goes on offering what that one did.
+    private func enterCodeStep(_ entry: EmailCodeEntry, before: EmailCodeEntry? = nil) {
         code = ""
         lastSubmittedCode = nil
         noAccountPending = nil
         codeSentUptime = entry.phase == .expired ? -.infinity : uptime()
+        var entry = entry
+        entry.offersGoogle = before?.offersGoogle ?? offersGoogle(for: entry.email)
+        entry.findsAccount = before?.findsAccount ?? (finding != nil)
         state = .emailCode(entry)
         scheduleExpiry()
         scheduleMailHint()
@@ -1127,13 +1257,22 @@ public final class AuthScreenViewModel: ObservableObject {
         code = digits
         codeEdited()
         guard digits.count == 6, digits != lastSubmittedCode, activity == nil else { return nil }
+        codeGoesByItself = true
         return Task { [weak self] in await self?.submitCode() }
+    }
+
+    // codeNeedsButton: a whole code is in the field and nothing is sending
+    // it: its request failed, or it is the code just refused.
+    var codeNeedsButton: Bool {
+        guard case .emailCode(let entry) = state, entry.phase != .expired else { return false }
+        return code.count == 6 && activity == nil && !codeGoesByItself
     }
 
     // submitCode redeems the six digits: those given, else those in
     // the field. A code the server refuses leaves the step up with the
     // field emptied, as wrong or, past its time, as expired.
     public func submitCode(_ given: String? = nil) async {
+        codeGoesByItself = false
         guard case .emailCode(let entry) = state, entry.phase != .noAccount, activity == nil else { return }
         let digits = AuthScreenViewModel.codeDigits(in: given ?? code)
         guard digits.count == 6 else { return }
@@ -1169,21 +1308,24 @@ public final class AuthScreenViewModel: ObservableObject {
             state = .emailCode(now)
             return true
         case .magicLinkExpired, .magicLinkConsumed, .magicLinkInvalid:
-            // The link died on "No account yet": only a new email helps.
+            // The link died on "Create your account": only a new email helps.
             guard now.phase == .noAccount else { return false }
-            enterCodeStep(EmailCodeEntry(email: now.email, sentAt: .distantPast, phase: .expired))
+            // What is held is set aside while a link is sent.
+            enterCodeStep(EmailCodeEntry(email: now.email, sentAt: .distantPast, phase: .expired), before: now)
             return true
         default:
             return false
         }
     }
 
-    // createAccount is "Create account" on "No account yet": it sends
+    // createAccount is "Create account" on "Create your account": it sends
     // the same code or link again, asking auth to make the account (the
     // terms step follows in a project that has terms). From here on a
     // new code is a sign-up's too.
     public func createAccount() async {
-        guard case .emailCode(let entry) = state, entry.phase == .noAccount, activity == nil else { return }
+        // Whoever is finding their account did not ask for a new one.
+        guard case .emailCode(let entry) = state, entry.phase == .noAccount, !entry.findsAccount,
+              activity == nil else { return }
         codeKind = "signup"
         // A new account: what was held was meant for one the person has.
         held = nil
@@ -1244,6 +1386,7 @@ public final class AuthScreenViewModel: ObservableObject {
     private func leaveToEntry(step: EntryStep) {
         guard activity == nil else { return }
         expiryTask?.cancel()
+        finding = nil
         entryStep = step
         state = .entry
         error = nil
@@ -1469,8 +1612,10 @@ public final class AuthScreenViewModel: ObservableObject {
     // page still up goes away with it, and signs nobody in.
     public func cancel() {
         cancelled = true
+        closings += 1
         client.release(self)
         cancelProviderStep()
+        waitingLink = nil
         held = nil
         if !reportSession() { close() }
     }
@@ -1506,10 +1651,51 @@ public final class AuthScreenViewModel: ObservableObject {
     // MARK: - The emailed link
 
     // didReceiveMagicLinkToken finishes the code step when the person
-    // opens the link of the same email on this device instead.
+    // opens the link of the same email on this device instead. With
+    // Google's sheet up, or a request under way, the link waits for its
+    // end: the window cannot close a sheet that is the app's.
     public func didReceiveMagicLinkToken(_ token: String) async {
         guard case .emailCode(let entry) = state else { return }
-        let pending = PrimaryPending(factorKind: .magicLink, email: entry.email, magicLinkToken: token)
+        guard activity == nil else {
+            waitingLink = (token, entry.email)
+            return
+        }
+        await redeemLink(token, email: entry.email)
+    }
+
+    // redeemWaitingLink is for the end of a request: the link opened
+    // meanwhile signs in, if the person is still on the code step. A
+    // request that led anywhere else took its place.
+    private func redeemWaitingLink() {
+        guard case .emailCode = state, !cancelled else {
+            waitingLink = nil
+            return
+        }
+        guard waitingLink != nil else { return }
+        Task { [weak self] in
+            guard let self, let link = self.waitingLink else { return }
+            self.waitingLink = nil
+            await self.redeemLink(link.token, email: link.email)
+        }
+    }
+
+    // redeemLink never connects what is held. A link says nothing of whose
+    // it is: a stranger's, opened here, would connect this person's Apple
+    // or Google to the stranger's account. (A typed code is sent with its
+    // address.) So it is given up for good unless the link was refused and
+    // the code step is still up, in a window not closed meanwhile.
+    private func redeemLink(_ token: String, email: String) async {
+        guard activity == nil, case .emailCode = state else { return }
+        let kept = (held: held, finding: finding), attempt = self.attempt, closings = self.closings
+        held = nil
+        defer {
+            if case .emailCode = state, closings == self.closings, !attempt.isDropped {
+                held = kept.held
+                finding = kept.finding
+            }
+        }
+        let pending = PrimaryPending(factorKind: .magicLink, email: email, magicLinkToken: token)
+        attemptMethod = .magicLink
         await run(.code, pending: pending, refused: { [weak self] err in
             self?.codeRefused(err, pending: pending) ?? false
         }) {
@@ -1528,6 +1714,7 @@ public final class AuthScreenViewModel: ObservableObject {
 
     private func useAnotherWayNow() {
         expiryTask?.cancel()
+        finding = nil
         entryStep = .first
         state = .entry
         error = nil
@@ -1601,10 +1788,13 @@ public final class AuthScreenViewModel: ObservableObject {
     }
 
     private func finish() async throws {
-        guard let session = client.session else {
+        // Not a session the app or another window opened meanwhile: what is
+        // held would be connected to that account.
+        guard let session = client.session(openedBy: attempt) else {
             throw AuthError.noSession
         }
         expiryTask?.cancel()
+        finding = nil
         if let attemptMethod {
             lastUsedStore.remember(attemptMethod)
             lastUsed = lastUsedStore.method
@@ -1672,6 +1862,89 @@ public final class AuthScreenViewModel: ObservableObject {
             break
         }
         state = .identityPrompt(IdentityPrompt(pending: pending, identity: identity))
+        // From the code step too this is a step on.
+        goesBack = false
+    }
+
+    // offersFinding: the question's link is "Find it", which only simple
+    // has; else it is "Sign in".
+    func offersFinding(_ prompt: IdentityPrompt, in layout: AuthScreenLayout) -> Bool {
+        layout == .simple && canFindAccount(prompt)
+    }
+
+    // offersGoogle: "Continue with Google" is under the code, in simple.
+    func offersGoogle(_ entry: EmailCodeEntry, in layout: AuthScreenLayout) -> Bool {
+        layout == .simple && entry.offersGoogle
+    }
+
+    // canFindAccount: "Find it" has an email to ask for.
+    public func canFindAccount(_ prompt: IdentityPrompt) -> Bool {
+        !prompt.identity.accountExists && (offers(.magicLink) || offers(.password))
+    }
+
+    // findAccount is "Find it": the step then asks for the email
+    // the person used before. What Apple or Google gave stays held.
+    public func findAccount() {
+        guard case .identityPrompt(var prompt) = state, activity == nil, canFindAccount(prompt) else { return }
+        view = .signIn
+        // The other email: not one typed before.
+        email = ""
+        error = nil
+        entryProblem = nil
+        noPasskeyHere = false
+        prompt.findsAccount = true
+        state = .identityPrompt(prompt)
+    }
+
+    // waysToFind are the ways under that email, for an account whose email
+    // the person does not know: all but the one just used, which has no
+    // account, and the agent, which is no way in.
+    public func waysToFind(_ prompt: IdentityPrompt) -> [AuthScreenMethod] {
+        let used = AuthScreenMethod(prompt.pending.factorKind)
+        return orderedWays.filter { !$0.isEmail && $0 != .agent && $0 != used }
+    }
+
+    // submitOtherEmail emails that address a code, or, in a project with
+    // passwords alone, asks for its password.
+    public func submitOtherEmail() async {
+        guard let question = questionLeft, activity == nil, !trimmedEmail.isEmpty else { return }
+        if offersEmailCode {
+            await continueWithEmail()
+        } else if AuthScreenViewModel.looksLikeEmail(trimmedEmail) {
+            leaveToEntry(step: .password)
+            finding = question
+        } else {
+            error = nil
+            entryProblem = .invalidEmail
+        }
+    }
+
+    // questionLeft is the question on screen, when the person is finding
+    // their account from it.
+    private var questionLeft: IdentityPrompt? {
+        guard case .identityPrompt(let prompt) = state, prompt.findsAccount else { return nil }
+        return prompt
+    }
+
+    // backToTheQuestion is Back while the person is finding their
+    // account: to the email they typed, and from there to the question.
+    // What is held stays so. False when they are not finding it.
+    private func backToTheQuestion() -> Bool {
+        if var prompt = questionLeft {
+            prompt.findsAccount = false
+            state = .identityPrompt(prompt)
+        } else if let finding {
+            expiryTask?.cancel()
+            self.finding = nil
+            attemptTerms = nil
+            state = .identityPrompt(finding)
+        } else {
+            return false
+        }
+        error = nil
+        entryProblem = nil
+        noPasskeyHere = false
+        return true
     }
 
     // waysBack are the ways into the account that holds the same address
@@ -1731,7 +2004,7 @@ public final class AuthScreenViewModel: ObservableObject {
         }
     }
 
-    // createAccountForIdentity is "Create new account": the same sign-in
+    // createAccountForIdentity is "Create account": the same sign-in
     // again, now to make the account. The step says that this agrees to
     // the project's terms.
     public func createAccountForIdentity() async {
@@ -1969,7 +2242,8 @@ public final class AuthScreenViewModel: ObservableObject {
         error = nil
         switch leave {
         case .anotherWay:
-            entryStep = .first
+            // The Agent button may have been behind "Other ways".
+            if entryStep != .otherWays { entryStep = .first }
             state = .entry
         case .cancel:
             closeAfterAgent()
@@ -2238,13 +2512,14 @@ public final class AuthScreenViewModel: ObservableObject {
             if mode == .mfaEnrol { return "enrolStart" }
             switch entryStep {
             case .first: return "entry"
+            case .otherWays: return "otherWays"
             case .password: return "password"
             }
         case .emailCode(let entry): return entry.phase == .noAccount ? "noAccount" : "code"
         case .terms: return "terms"
         case .mfaPrompt: return "mfa"
         case .restorePrompt: return "restore"
-        case .identityPrompt: return "identity"
+        case .identityPrompt(let prompt): return prompt.findsAccount ? "findAccount" : "identity"
         case .connected: return "connected"
         case .mfaEnrolPending: return "enrol"
         case .mfaEnrolDone: return "codes"
@@ -2263,17 +2538,18 @@ public final class AuthScreenViewModel: ObservableObject {
             let base = signingInForAgent ? 10 : 0
             switch entryStep {
             case .first: return base
-            case .password: return base + 2
+            case .otherWays: return base + 1
+            case .password: return base + 4
             }
-        case .emailCode: return signingInForAgent ? 13 : 3
-        case .mfaPrompt: return signingInForAgent ? 14 : 4
-        case .restorePrompt: return signingInForAgent ? 15 : 5
-        case .identityPrompt: return signingInForAgent ? 12 : 2
+        case .identityPrompt(let prompt): return (signingInForAgent ? 10 : 0) + (prompt.findsAccount ? 3 : 2)
+        case .emailCode: return signingInForAgent ? 15 : 5
+        case .mfaPrompt: return signingInForAgent ? 16 : 6
+        case .restorePrompt: return signingInForAgent ? 17 : 7
         case .connected: return 39
-        case .terms: return agentTermsReturn != nil ? 22 : (signingInForAgent ? 16 : 6)
+        case .terms: return agentTermsReturn != nil ? 22 : (signingInForAgent ? 18 : 8)
         case .mfaEnrolPending: return 1
         case .mfaEnrolDone: return 2
-        case .agentCode: return 1
+        case .agentCode: return 2
         case .agentApproval: return 20
         case .agentDone: return 30
         case .signedIn: return 40
@@ -2293,17 +2569,20 @@ public final class AuthScreenViewModel: ObservableObject {
         switch err {
         case .termsRequired(let required):
             expiryTask?.cancel()
+            keepQuestion()
             state = .terms(TermsPrompt(
                 ticket: required.ticket, terms: required.terms, newAccount: required.newAccount))
         case .mfaRequired:
             if let pending {
                 expiryTask?.cancel()
+                keepQuestion()
                 state = .mfaPrompt(pending: pending)
             } else {
                 error = err
             }
         case .principalDeletionPending:
             if let pending, !pending.restore, AuthScreenViewModel.canRestore(pending.factorKind) {
+                keepQuestion()
                 state = .restorePrompt(pending: pending)
             } else {
                 error = err
@@ -2319,6 +2598,12 @@ public final class AuthScreenViewModel: ObservableObject {
         default:
             error = err
         }
+    }
+
+    // keepQuestion: a way under "Find it" leads to a step that asks for
+    // more, and Back from that returns to "Find it".
+    private func keepQuestion() {
+        if let question = questionLeft { finding = question }
     }
 
     // Test-only pokers, so the rendering tests can show any step
@@ -2369,6 +2654,10 @@ public final class AuthScreenViewModel: ObservableObject {
 
     internal func setEntryStepForTesting(_ step: EntryStep) {
         self.entryStep = step
+    }
+
+    internal func setNoPasskeyHereForTesting() {
+        self.noPasskeyHere = true
     }
 
     internal func setLookForTesting(_ look: SignInLook?, order: [AuthScreenMethod] = []) {

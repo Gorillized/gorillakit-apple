@@ -102,7 +102,7 @@ final class AuthScreenPictureTests: XCTestCase {
                     heights[item.name] = height
                     drawn.append((item.name, png))
                 }
-                if layout == .circles {
+                if layout.smallCard {
                     // Above the keyboard of the smallest phone (667 points
                     // tall, 260 of them the keyboard) the code step fits.
                     let code = heights.filter { $0.key.hasPrefix("code") }
@@ -136,12 +136,13 @@ final class AuthScreenPictureTests: XCTestCase {
     }
 
     // The look an app gets with no theme and no project settings:
-    // circles, no accent, no name; and the classic layout without an
+    // simple, no accent, no name; and the other layouts without an
     // accent.
     func testThePlainLookDraws() throws {
         let folder = self.folder
         for (name, base) in [
-            ("plain-circles", AuthScreenTheme.default),
+            ("plain-simple", AuthScreenTheme.default),
+            ("plain-circles", AuthScreenTheme(layout: .circles)),
             ("plain-classic", AuthScreenTheme(layout: .classic)),
         ] {
             for dark in [false, true] {
@@ -167,7 +168,7 @@ final class AuthScreenPictureTests: XCTestCase {
     func testLargeTextGrowsTheCard() throws {
         let folder = self.folder
         for layout in AuthScreenLayout.allCases {
-            for item in AuthScreenGallery.items where ["sign-in", "sign-in-last-used", "sign-in-every-way", "no-account", "email-typed", "code", "terms-new", "agent-code-typed", "agent-approval-choices"].contains(item.name) {
+            for item in AuthScreenGallery.items where ["sign-in", "sign-in-last-used", "sign-in-every-way", "no-account", "email-typed", "code", "code-gmail", "other-ways", "find-account", "identity-new", "terms-new", "agent-code-typed", "agent-approval-choices"].contains(item.name) {
                 let screen = AuthScreenGallery.screen(item, theme: theme(layout, dark: false))
                     .overDimmedBackdrop()
                     .environment(\.authScreenTextScale, 1.9)
@@ -184,6 +185,25 @@ final class AuthScreenPictureTests: XCTestCase {
                 XCTAssertGreaterThan(try inkedPixels(huge), Self.leastInk)
                 try folder.map {
                     try huge.write(to: $0.appendingPathComponent("largesttext-\(layout.rawValue)-\(item.name).png"))
+                }
+            }
+        }
+    }
+
+    // The simple layout with a long app name on the smallest iPhone.
+    func testALongNameOnASmallIPhoneDraws() throws {
+        let folder = self.folder
+        for dark in [false, true] {
+            var theme = self.theme(.simple, dark: dark)
+            theme.appName = "The Long Island Underwater Photographers"
+            for item in AuthScreenGallery.items
+            where ["sign-in-every-way", "other-ways", "code-gmail", "identity-new", "find-account"].contains(item.name) {
+                let screen = AuthScreenGallery.screen(item, theme: theme).inBottomSheet()
+                let png = try draw(screen, size: CGSize(width: 320, height: 568), dark: dark)
+                XCTAssertGreaterThan(try inkedPixels(png), Self.leastInk, item.name)
+                try folder.map {
+                    try png.write(to: $0.appendingPathComponent(
+                        "longname-\(dark ? "dark" : "light")-\(item.name).png"))
                 }
             }
         }

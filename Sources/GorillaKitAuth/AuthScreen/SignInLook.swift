@@ -1,12 +1,18 @@
 import Foundation
 
-// AuthScreenLayout is which of the sign-in window's two layouts draws:
-// `circles`, the small card with a row of round method buttons, or
-// `classic`, the tall card with a labelled field and full-width
-// buttons. Same steps, wording and rules in both.
+// AuthScreenLayout is which of the sign-in window's layouts draws:
+// `simple`, the small card with one field and the other ways behind
+// "Other ways"; `circles`, the same card with a row of round method
+// buttons; or `classic`, the tall card with a labelled field and
+// full-width buttons. The same steps and rules in all.
 public enum AuthScreenLayout: String, Sendable, Equatable, CaseIterable {
+    case simple
     case circles
     case classic
+
+    // smallCard: the card of `circles`, which `simple` draws in too: one
+    // screen signs in and signs up, and on a Mac the card turns over.
+    var smallCard: Bool { self != .classic }
 }
 
 // AuthScreenMethod is one thing the first screen offers, as auth names
@@ -77,7 +83,7 @@ public enum AuthScreenMethod: String, Sendable, Hashable, CaseIterable {
 // whole object may be absent. What the app passes in its theme wins
 // over it (AuthScreenTheme.resolving).
 public struct SignInLook: Codable, Equatable, Sendable {
-    // layout is "circles" or "classic".
+    // layout is "simple", "circles" or "classic".
     public var layout: String?
     public var appName: String?
     // logoUrl is an https address of a square image.
@@ -126,7 +132,8 @@ public struct SignInLook: Codable, Equatable, Sendable {
         hideCredit = (try? c.decodeIfPresent(Bool.self, forKey: .hideCredit)) ?? nil
     }
 
-    // layoutValue is the layout, when it names one this window draws.
+    // layoutValue is the layout, when it names one this window draws; a
+    // name it does not know is as none.
     public var layoutValue: AuthScreenLayout? {
         layout.flatMap { AuthScreenLayout(rawValue: $0.lowercased()) }
     }
@@ -168,8 +175,13 @@ internal struct LastUsedStore: @unchecked Sendable {
 
     init(config: AuthConfig, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let project = config.projectID?.uuidString.lowercased() ?? config.publishableKey ?? ""
-        self.key = "com.gorillakit.auth.lastUsed." + config.baseURL.absoluteString + "|" + project
+        self.key = "com.gorillakit.auth.lastUsed." + LastUsedStore.project(config)
+    }
+
+    // project names one project of one auth address.
+    static func project(_ config: AuthConfig) -> String {
+        config.baseURL.absoluteString + "|"
+            + (config.projectID?.uuidString.lowercased() ?? config.publishableKey ?? "")
     }
 
     var method: AuthScreenMethod? {
@@ -181,5 +193,25 @@ internal struct LastUsedStore: @unchecked Sendable {
     func remember(_ method: AuthScreenMethod) {
         guard method != .agent else { return }
         defaults.set(method.rawValue, forKey: key)
+    }
+}
+
+// LayoutStore remembers, on this device only, the layout a project's
+// window was last drawn in, so that the next opening draws it at once.
+internal struct LayoutStore: @unchecked Sendable {
+    let defaults: UserDefaults
+    let key: String
+
+    init(config: AuthConfig, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.key = "com.gorillakit.auth.layout." + LastUsedStore.project(config)
+    }
+
+    var layout: AuthScreenLayout? {
+        defaults.string(forKey: key).flatMap(AuthScreenLayout.init(rawValue:))
+    }
+
+    func remember(_ layout: AuthScreenLayout) {
+        defaults.set(layout.rawValue, forKey: key)
     }
 }

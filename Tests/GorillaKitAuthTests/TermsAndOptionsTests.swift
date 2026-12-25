@@ -260,7 +260,7 @@ final class TermsAndOptionsTests: XCTestCase {
         XCTAssertEqual(theme.appName, "")
         XCTAssertNil(theme.logo)
         XCTAssertNil(theme.layout)
-        XCTAssertEqual(theme.effectiveLayout, .circles, "with nothing chosen the layout is circles")
+        XCTAssertEqual(theme.effectiveLayout, .simple, "with nothing chosen the layout is simple")
         XCTAssertEqual(theme.palette(for: .light), .standardLight)
         XCTAssertEqual(theme.palette(for: .dark), .standardDark)
         // With no accent, links are ink and the main button is ink on

@@ -134,7 +134,7 @@ final class SignInWindowLookTests: XCTestCase {
         let plain = makeViewModel()
         await plain.loadOptions()
         XCTAssertNil(plain.look)
-        XCTAssertEqual(AuthScreenTheme.default.resolving(plain.look).effectiveLayout, .circles)
+        XCTAssertEqual(AuthScreenTheme.default.resolving(plain.look).effectiveLayout, .simple)
 
         // Parts that are missing, empty or not what they should be
         // are left out; the rest still counts.
@@ -146,7 +146,7 @@ final class SignInWindowLookTests: XCTestCase {
         await odd.loadOptions()
         XCTAssertEqual(odd.methods, [.apple], "an odd look does not lose the options")
         let resolved = AuthScreenTheme.default.resolving(odd.look)
-        XCTAssertEqual(resolved.effectiveLayout, .circles)
+        XCTAssertEqual(resolved.effectiveLayout, .simple, "a layout it does not know is none")
         XCTAssertEqual(resolved.appName, "")
         XCTAssertNil(resolved.logo, "a logo is https or nothing")
         XCTAssertNil(resolved.accent)
@@ -189,9 +189,16 @@ final class SignInWindowLookTests: XCTestCase {
         XCTAssertEqual(named.effectiveLayout, .classic)
         XCTAssertEqual(named.accent, AuthScreenPalette.hex(0x1F3A7A))
 
-        // Neither: circles, no accent, no name.
+        // Neither: simple, no accent, no name.
         let neither = AuthScreenTheme.default.resolving(nil)
-        XCTAssertEqual(neither.effectiveLayout, .circles)
+        XCTAssertEqual(neither.effectiveLayout, .simple)
+
+        // Each layout by its name, and the app's choice over it.
+        for layout in AuthScreenLayout.allCases {
+            let named = SignInLook(layout: layout.rawValue)
+            XCTAssertEqual(AuthScreenTheme.default.resolving(named).effectiveLayout, layout)
+            XCTAssertEqual(AuthScreenTheme(layout: .circles).resolving(named).effectiveLayout, .circles)
+        }
         XCTAssertNil(neither.accent)
         XCTAssertEqual(neither.appName, "")
         XCTAssertNil(neither.logo)

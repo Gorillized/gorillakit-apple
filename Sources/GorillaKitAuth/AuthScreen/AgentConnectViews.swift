@@ -51,6 +51,25 @@ struct AgentCodeView: View {
             ErrorLine(message)
                 .padding(.bottom, 10)
         }
+        if style.isSimple {
+            // The full-width button every field of simple has under it.
+            VStack(alignment: .leading, spacing: 12) {
+                input
+                continueButton()
+            }
+        } else {
+            besideTheCode
+        }
+    }
+
+    private func continueButton(height: CGFloat? = nil) -> some View {
+        MainButton(
+            title: checking ? AuthScreenStrings.codeChecking : AuthScreenStrings.continueButton,
+            busy: checking, dimmed: !viewModel.agentCode.isComplete,
+            height: height, identifier: "auth.primary", action: submit)
+    }
+
+    private var besideTheCode: some View {
         HStack(spacing: style.compact ? 8 : 12) {
             input
                 .layoutPriority(1)
@@ -60,10 +79,7 @@ struct AgentCodeView: View {
                     size: 44, busy: checking, dimmed: !viewModel.agentCode.isComplete,
                     label: AuthScreenStrings.continueButton, action: submit)
             } else {
-                MainButton(
-                    title: checking ? AuthScreenStrings.codeChecking : AuthScreenStrings.continueButton,
-                    busy: checking, dimmed: !viewModel.agentCode.isComplete,
-                    height: style.scaled(44), identifier: "auth.primary", action: submit)
+                continueButton(height: style.scaled(44))
             }
         }
     }
@@ -81,10 +97,7 @@ struct AgentCodeView: View {
             ErrorLine(message)
                 .padding(.top, 10)
         }
-        MainButton(
-            title: checking ? AuthScreenStrings.codeChecking : AuthScreenStrings.continueButton,
-            busy: checking, dimmed: !viewModel.agentCode.isComplete,
-            identifier: "auth.primary", action: submit)
+        continueButton()
             .padding(.top, 16)
         if let address = viewModel.agentDocURL {
             noCodeBox(address)

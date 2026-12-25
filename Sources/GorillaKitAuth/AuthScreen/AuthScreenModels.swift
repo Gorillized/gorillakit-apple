@@ -188,7 +188,7 @@ public struct EmailCodeEntry: Equatable, Sendable {
         // expired: the code is older than it lasts (15 minutes).
         case expired
         // noAccount: the code is right and the address has no account.
-        // The step is "No account yet", which offers to make one.
+        // The step is "Create your account", which offers to make one.
         case noAccount
     }
 
@@ -203,6 +203,12 @@ public struct EmailCodeEntry: Equatable, Sendable {
     // showsMailHint is true once the step says where else to look for
     // the email.
     public var showsMailHint: Bool
+    // offersGoogle: the address is a Gmail one and the window signs in
+    // with Google, so the `simple` layout offers that beside the code.
+    public internal(set) var offersGoogle = false
+    // findsAccount: the code is to an email the person says they have an
+    // account with. With no account there, none is made.
+    public internal(set) var findsAccount = false
 
     public init(
         email: String, sentAt: Date, phase: Phase = .entering, resent: Bool = false,
@@ -278,6 +284,9 @@ public struct IdentityPrompt: Equatable, Sendable {
     // pending is the sign-in that waits for the answer.
     public let pending: PrimaryPending
     public let identity: IdentityWithoutAccount
+    // findsAccount: the person pressed "Find it" and is asked
+    // for the email they used before.
+    public internal(set) var findsAccount = false
 
     public init(pending: PrimaryPending, identity: IdentityWithoutAccount) {
         self.pending = pending

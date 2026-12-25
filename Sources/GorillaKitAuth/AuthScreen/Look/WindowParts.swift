@@ -354,7 +354,7 @@ struct StepFrame<Middle: View, Bottom: View>: View {
                 HeadIconView(icon, size: style.headIcon)
                 VStack(alignment: .leading, spacing: style.compact ? 2 : 3) {
                     titleText(title)
-                    if let sub {
+                    if let sub, !style.isSimple {
                         SubLine(sub, link: subLink)
                     }
                 }
@@ -362,6 +362,11 @@ struct StepFrame<Middle: View, Bottom: View>: View {
                 if let leave {
                     leaveControl(leave)
                 }
+            }
+            // In simple the line has the card's whole width, under the head.
+            if let sub, style.isSimple {
+                SubLine(sub, link: subLink)
+                    .padding(.top, 10)
             }
             middle()
             Spacer(minLength: 14)
@@ -504,6 +509,9 @@ enum WindowText {
 // whatever the line's height. `cancels`: Escape presses it.
 struct TextLink: View {
     let title: String
+    // lead is said before the link and not underlined; pressing it works
+    // too.
+    var lead: String?
     let identifier: String
     var font: Font?
     var cancels: Bool = false
@@ -512,10 +520,11 @@ struct TextLink: View {
     @Environment(\.isEnabled) private var isEnabled
 
     init(
-        _ title: String, identifier: String, font: Font? = nil, cancels: Bool = false,
+        _ title: String, lead: String? = nil, identifier: String, font: Font? = nil, cancels: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
+        self.lead = lead
         self.identifier = identifier
         self.font = font
         self.cancels = cancels
@@ -524,13 +533,10 @@ struct TextLink: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            words
                 .font(font ?? style.linkFont)
-                .underline()
-                .foregroundStyle(style.link)
-                // One line; two at the largest text sizes, never cut.
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+                // One line; more at the largest text sizes, never cut.
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 12)
                 .frame(minWidth: WindowStyle.minTap, minHeight: WindowStyle.minTap)
@@ -541,6 +547,12 @@ struct TextLink: View {
         .opacity(isEnabled ? 1 : 0.5)
         .padding(.vertical, -12)
         .accessibilityIdentifier(identifier)
+    }
+
+    private var words: Text {
+        let link = Text(title).underline().foregroundStyle(style.link)
+        guard let lead else { return link }
+        return Text(lead + " ").fontWeight(.regular).foregroundStyle(style.palette.muted) + link
     }
 }
 
@@ -784,7 +796,8 @@ struct ArrowButton: View {
 }
 
 // StepField is a step's one text field with the control that sends it.
-// In circles: a grey pill with a round arrow inside. In classic: a
+// In circles: a grey pill with a round arrow inside. In simple: the pill
+// with the main button under it. In classic: a
 // label, an outlined field and the main button under it.
 struct StepField<Extra: View>: View {
     enum Kind {
@@ -818,7 +831,7 @@ struct StepField<Extra: View>: View {
     @FocusState private var focused: Bool
     @Environment(\.authScreenReveal) private var reveal
 
-    // buttonID names the classic button, for the window to keep it
+    // buttonID names the button under the field, for the window to keep it
     // above the keyboard.
     static var buttonID: String { "auth.field.button" }
 
@@ -856,9 +869,9 @@ struct StepField<Extra: View>: View {
         }
         .onAppear { if focuses { focused = true } }
         .onChange(of: focused) { _, now in
-            // The keyboard is coming up: the classic button under the
-            // field stays in view.
-            if now && !style.isCircles { reveal?(StepField.buttonID) }
+            // The keyboard is coming up: the button under the field
+            // stays in view.
+            if now && (style.isSimple || !style.isCircles) { reveal?(StepField.buttonID) }
         }
     }
 
@@ -878,13 +891,21 @@ struct StepField<Extra: View>: View {
                     .accessibilityHidden(true)
             }
             HStack(spacing: 8) {
+                if style.isSimple && kind == .email {
+                    GlyphIcon(.mail)
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(style.palette.faint)
+                        .accessibilityHidden(true)
+                }
                 input
-                ArrowButton(
-                    size: style.arrowButton, busy: busy, dimmed: dimmed, label: buttonTitle,
-                    action: onSubmit)
+                if !style.isSimple {
+                    ArrowButton(
+                        size: style.arrowButton, busy: busy, dimmed: dimmed, label: buttonTitle,
+                        action: onSubmit)
+                }
             }
             .padding(.leading, 20)
-            .padding(.trailing, style.compact ? 6 : 7)
+            .padding(.trailing, style.isSimple ? 20 : (style.compact ? 6 : 7))
             .frame(minHeight: style.fieldHeight)
             // The ring of a field that is not right is a filled
             // capsule under a smaller one.
@@ -896,6 +917,12 @@ struct StepField<Extra: View>: View {
                 ErrorLine(error)
             }
             extra()
+            if style.isSimple {
+                MainButton(
+                    title: buttonTitle, busy: busy, dimmed: dimmed, identifier: "auth.primary", action: onSubmit)
+                    .padding(.top, 2)
+                    .id(StepField.buttonID)
+            }
         }
     }
 
@@ -931,8 +958,12 @@ struct StepField<Extra: View>: View {
     }
 
     // The pill has no label over it: its placeholder names it.
-    private var prompt: Text {
-        Text(placeholder.isEmpty && style.isCircles ? label : placeholder).foregroundColor(style.palette.faint)
+    private var promptWords: String { placeholder.isEmpty && style.isCircles ? label : placeholder }
+
+    // In simple the prompt is drawn over the field: a field cuts its own at
+    // the largest text sizes.
+    private var prompt: Text? {
+        style.isSimple ? nil : Text(promptWords).foregroundColor(style.palette.faint)
     }
 
     @ViewBuilder
@@ -967,6 +998,17 @@ struct StepField<Extra: View>: View {
         .font(style.input)
         .foregroundStyle(style.palette.ink)
         .tint(style.link)
+        .overlay(alignment: .leading) {
+            if style.isSimple && text.isEmpty {
+                Text(promptWords)
+                    .font(style.input)
+                    .foregroundStyle(style.palette.faint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .focused($focused)
         .onSubmit(onSubmit)
         .frame(maxWidth: .infinity)

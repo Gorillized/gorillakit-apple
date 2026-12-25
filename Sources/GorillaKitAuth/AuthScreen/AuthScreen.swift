@@ -8,11 +8,12 @@ import SwiftUI
 // a card centred in the space it is given, or, presented on an iPhone,
 // alone in the system's bottom sheet.
 //
-// There are two layouts (AuthScreenLayout). `circles`, the default,
-// is a small card the size of a credit card: the step's title at the
-// top left, a round X or back button at the top right, the step's
-// control along the bottom edge; on a Mac the card turns over between
-// steps, on iPhone and iPad the steps cross-fade.
+// There are three layouts (AuthScreenLayout). `simple`, the default,
+// is a small card: the step's title at the top left, a round X or back
+// button at the top right, one field with a full-width button under it,
+// and the other ways to sign in behind "Other ways"; on a Mac the card
+// turns over between steps, on iPhone and iPad the steps cross-fade.
+// `circles` is the same card with a row of round buttons, one per way.
 // `classic` is a taller card with a labelled field and full-width
 // buttons, and separate Sign in and Sign up views. The layout, the
 // app's name, logo and accent come from `theme`, and what it leaves
@@ -141,7 +142,7 @@ public struct AuthScreen: View {
     }
 
     // showsCredit: the "Powered by gkit" line hangs under the card.
-    // Only on the first screen (the one screen of circles; classic's
+    // Only on the first screen (the one screen of the small card; classic's
     // Sign in and Sign up views), and not where the app or the project
     // turned it off.
     static func showsCredit(step: String, layout: AuthScreenLayout, theme: AuthScreenTheme) -> Bool {
@@ -149,18 +150,25 @@ public struct AuthScreen: View {
         return step == "entry"
     }
 
+    // fitsStep: the card is as tall as the step, not at least the small
+    // card's own height. In simple, but for the first screen, whose card
+    // must not grow as the ways to sign in arrive.
+    static func fitsStep(_ step: String, in layout: AuthScreenLayout) -> Bool {
+        layout == .simple && step != "entry"
+    }
+
     // turnAway is the angle at which the step that was is edge-on. Below
     // zero the card's right edge comes forward and goes over to the left.
     static func turnAway(back: Bool) -> Double { back ? 90 : -90 }
 
-    // flips: the card turns over between steps. The circles layout on
-    // a Mac, and not with Reduce Motion.
+    // flips: the card turns over between steps. The small card on a
+    // Mac, and not with Reduce Motion.
     private func flips(_ layout: AuthScreenLayout) -> Bool {
-        layout == .circles && WindowStyle.flips && !reduceMotion
+        layout.smallCard && WindowStyle.flips && !reduceMotion
     }
 
     public var body: some View {
-        let resolved = theme.resolving(viewModel.look)
+        let resolved = viewModel.resolving(theme)
         let look = sheet && AuthScreen.onGlass(resolved, scheme) ? resolved.onGlass() : resolved
         let layout = look.effectiveLayout
         let live = StepSnapshot(id: viewModel.stepID, state: viewModel.state)
@@ -197,8 +205,8 @@ public struct AuthScreen: View {
         #endif
         .onChange(of: live.id) { _, _ in turn(flips: flips(layout), layout: layout) }
         .onChange(of: layout, initial: true) { _, now in
-            // One screen signs in and signs up in circles.
-            viewModel.mergesSignUp = now == .circles
+            // One screen signs in and signs up on the small card.
+            viewModel.mergesSignUp = now.smallCard
         }
         .task {
             if loadsOptions {
@@ -284,11 +292,11 @@ public struct AuthScreen: View {
                 ScrollView {
                     let credit = AuthScreen.showsCredit(step: live.id, layout: layout, theme: look)
                     CardPlace(
-                        fixedHeight: layout == .circles ? minHeight : nil, available: geo.size.height,
+                        fixedHeight: layout.smallCard ? minHeight : nil, available: geo.size.height,
                         countsUnder: credit
                     ) {
                         CardBox(
-                            minHeight: minHeight, width: width, angle: angle, floating: floating,
+                            minHeight: AuthScreen.fitsStep(drawn.id, in: layout) ? 0 : minHeight, width: width, angle: angle, floating: floating,
                             fades: !flips(layout)
                         ) {
                             step(drawn, layout: layout)
@@ -320,7 +328,7 @@ public struct AuthScreen: View {
         }
     }
 
-    // turn shows the view model's step. In circles on a Mac the card
+    // turn shows the view model's step. On a Mac the small card
     // turns over: the first half hides the step that was, the second
     // half shows the new one on its back, and the card's height changes
     // with it. Forward it turns from right to left, as to the next page
@@ -331,7 +339,7 @@ public struct AuthScreen: View {
         let target = StepSnapshot(id: viewModel.stepID, state: viewModel.state)
         guard shown?.id != target.id else { return }
         guard flips else {
-            let time = layout == .circles ? WindowStyle.fade : WindowStyle.motion
+            let time = layout.smallCard ? WindowStyle.fade : WindowStyle.motion
             withAnimation(.easeInOut(duration: time)) { shown = target }
             AccessibilityNotification.ScreenChanged().post()
             return
@@ -368,6 +376,7 @@ public struct AuthScreen: View {
         case .entry:
             switch drawn.id {
             case "enrolStart": EnrolStartView(viewModel: viewModel)
+            case "otherWays": OtherWaysView(viewModel: viewModel)
             case "password": PasswordStepView(viewModel: viewModel)
             default: FirstView(viewModel: viewModel)
             }
@@ -384,7 +393,11 @@ public struct AuthScreen: View {
         case .restorePrompt:
             RestoreView(viewModel: viewModel)
         case .identityPrompt(let prompt):
-            IdentityPromptView(viewModel: viewModel, prompt: prompt)
+            if prompt.findsAccount {
+                FindAccountView(viewModel: viewModel, prompt: prompt)
+            } else {
+                IdentityPromptView(viewModel: viewModel, prompt: prompt)
+            }
         case .connected(let connected):
             ConnectedView(viewModel: viewModel, connected: connected)
         case .mfaEnrolPending(let enrolment):
@@ -496,7 +509,8 @@ private struct CardBox<Content: View>: View {
 
 // MARK: - The first screen
 
-// FirstView is where a sign-in starts. In circles it is one screen for
+// FirstView is where a sign-in starts. In simple it is SimpleFirstView.
+// In circles it is one screen for
 // signing in and signing up: the app's icon, "Sign in to <App>", the
 // email field (where the project signs in by email), a line with "or",
 // and a row of round buttons, one per other way, in the order given.
@@ -521,7 +535,9 @@ struct FirstView: View {
 
     var body: some View {
         Group {
-            if style.isCircles {
+            if style.isSimple {
+                SimpleFirstView(viewModel: viewModel)
+            } else if style.isCircles {
                 circles
             } else {
                 classic
@@ -601,12 +617,12 @@ struct FirstView: View {
                         LastUsedButton(
                             way: way,
                             title: FirstView.fullName(way),
-                            busy: busy(way),
+                            busy: viewModel.isBusy(with: way),
                             identifier: FirstView.identifier(way),
-                            action: { press(way) })
+                            action: { viewModel.press(way) })
                             .disabled(viewModel.isBusy)
                         if way == .passkey, viewModel.noPasskeyHere {
-                            noPasskey
+                            NoPasskeyNote(viewModel: viewModel)
                         }
                         if viewModel.showsEmail || !others.isEmpty {
                             OrDivider()
@@ -652,7 +668,7 @@ struct FirstView: View {
                         .disabled(viewModel.isBusy)
                     }
                     if viewModel.noPasskeyHere && split.first != .passkey {
-                        noPasskey
+                        NoPasskeyNote(viewModel: viewModel)
                     }
                 }
             }
@@ -662,30 +678,14 @@ struct FirstView: View {
         }
     }
 
-    // noPasskey is said where the QR code would have been shown.
-    private var noPasskey: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(AuthScreenStrings.noPasskeyHere)
-                .font(style.small)
-                .foregroundStyle(style.palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("auth.passkey.none")
-                .onAppear { AccessibilityNotification.Announcement(AuthScreenStrings.noPasskeyHere).post() }
-            TextLink(
-                AuthScreenStrings.passkeyFromAnotherDevice, identifier: "auth.passkey.anotherDevice",
-                action: { Task { await viewModel.signInWithPasskey(fromAnotherDevice: true) } })
-        }
-        .disabled(viewModel.isBusy)
-    }
-
     private func circle(_ way: AuthScreenMethod) -> some View {
         MethodCircle(
             way: way,
             label: FirstView.shortName(way),
             accessibilityLabel: FirstView.spokenName(way),
-            busy: busy(way),
+            busy: viewModel.isBusy(with: way),
             identifier: FirstView.identifier(way),
-            action: { press(way) })
+            action: { viewModel.press(way) })
     }
 
     // MARK: classic
@@ -732,13 +732,13 @@ struct FirstView: View {
                 ForEach(buttons, id: \.self) { way in
                     ClassicMethodButton(
                         way: way, title: FirstView.fullName(way), lastUsed: viewModel.isLastUsed(way),
-                        busy: busy(way), identifier: FirstView.identifier(way), action: { press(way) })
+                        busy: viewModel.isBusy(with: way), identifier: FirstView.identifier(way), action: { viewModel.press(way) })
                         .padding(.top, way == buttons.first && !(viewModel.showsEmail && emailFirst) && !buttonsMessage ? 22 : 10)
                         .disabled(viewModel.isBusy)
                         .transition(.opacity)
                 }
                 if viewModel.noPasskeyHere {
-                    noPasskey
+                    NoPasskeyNote(viewModel: viewModel)
                         .padding(.top, 12)
                 }
                 if !viewModel.showsEmail || emailFirst {
@@ -796,32 +796,6 @@ struct FirstView: View {
 
     // MARK: the ways
 
-    private func busy(_ way: AuthScreenMethod) -> Bool {
-        switch way {
-        case .apple: return viewModel.activity == .apple
-        case .google: return viewModel.activity == .google
-        case .github, .x, .claude, .chatgpt:
-            return way.provider.map { viewModel.activity == .provider($0) } ?? false
-        case .passkey: return viewModel.activity == .passkey
-        case .magicLink, .password, .agent: return false
-        }
-    }
-
-    private func press(_ way: AuthScreenMethod) {
-        switch way {
-        case .apple: Task { await viewModel.signInWithApple() }
-        case .google: Task { await viewModel.signInWithGoogle() }
-        case .github, .x, .claude, .chatgpt:
-            if let provider = way.provider {
-                Task { await viewModel.signInWithProvider(provider) }
-            }
-        case .passkey: Task { await viewModel.signInWithPasskey() }
-        // Email has no button in circles: its field is on the screen.
-        case .magicLink, .password: break
-        case .agent: viewModel.connectAgent()
-        }
-    }
-
     static func identifier(_ way: AuthScreenMethod) -> String {
         switch way {
         case .apple: return "auth.row.apple"
@@ -866,6 +840,61 @@ struct FirstView: View {
         case .passkey: return AuthScreenStrings.continueWithPasskey
         case .magicLink, .password: return AuthScreenStrings.wayEmailAccessibility
         case .agent: return AuthScreenStrings.connectAgentButton
+        }
+    }
+}
+
+// NoPasskeyNote is said where the QR code would have been shown.
+struct NoPasskeyNote: View {
+    @ObservedObject var viewModel: AuthScreenViewModel
+    private var style = WindowStyle()
+
+    init(viewModel: AuthScreenViewModel) {
+        self.viewModel = viewModel
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(AuthScreenStrings.noPasskeyHere)
+                .font(style.small)
+                .foregroundStyle(style.palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("auth.passkey.none")
+                .onAppear { AccessibilityNotification.Announcement(AuthScreenStrings.noPasskeyHere).post() }
+            TextLink(
+                AuthScreenStrings.passkeyFromAnotherDevice, identifier: "auth.passkey.anotherDevice",
+                action: { Task { await viewModel.signInWithPasskey(fromAnotherDevice: true) } })
+        }
+        .disabled(viewModel.isBusy)
+    }
+}
+
+extension AuthScreenViewModel {
+    // isBusy(with:): the request of this way's button is in flight.
+    func isBusy(with way: AuthScreenMethod) -> Bool {
+        switch way {
+        case .apple: return activity == .apple
+        case .google: return activity == .google
+        case .github, .x, .claude, .chatgpt:
+            return way.provider.map { activity == .provider($0) } ?? false
+        case .passkey: return activity == .passkey
+        case .magicLink, .password, .agent: return false
+        }
+    }
+
+    // press is a way's button on the first screen, or behind "Other ways".
+    func press(_ way: AuthScreenMethod) {
+        switch way {
+        case .apple: Task { await signInWithApple() }
+        case .google: Task { await signInWithGoogle() }
+        case .github, .x, .claude, .chatgpt:
+            if let provider = way.provider {
+                Task { await signInWithProvider(provider) }
+            }
+        case .passkey: Task { await signInWithPasskey() }
+        // Email has no button: its field is on the screen.
+        case .magicLink, .password: break
+        case .agent: connectAgent()
         }
     }
 }
@@ -927,7 +956,7 @@ struct PasswordStepView: View {
 
     var body: some View {
         StepFrame(
-            icon: .glyph(.lock),
+            icon: style.isSimple ? .logo : .glyph(.lock),
             title: AuthScreenStrings.passwordTitle,
             sub: Text(address),
             classicTitle: AuthScreenStrings.passwordTitleClassic,
@@ -993,16 +1022,20 @@ struct EmailCodeView: View {
 
     var body: some View {
         StepFrame(
-            icon: .glyph(.mail),
-            title: expired ? AuthScreenStrings.codeExpiredTitle : AuthScreenStrings.codeTitleShort,
-            sub: sub(short: true),
-            subLink: resend,
+            icon: style.isSimple ? .logo : .glyph(.mail),
+            title: expired
+                ? AuthScreenStrings.codeExpiredTitle
+                : (style.isSimple ? AuthScreenStrings.codeTitle : AuthScreenStrings.codeTitleShort),
+            sub: sub(short: !style.isSimple),
+            subLink: style.isSimple ? nil : resend,
             classicTitle: expired ? AuthScreenStrings.codeExpiredTitle : AuthScreenStrings.codeTitle,
             classicSub: sub(short: false),
             leave: viewModel.leave(in: style.layout, step: "code"),
             identifier: "auth.code"
         ) {
-            if style.isCircles {
+            if style.isSimple {
+                simple
+            } else if style.isCircles {
                 circles
             } else {
                 classic
@@ -1116,6 +1149,64 @@ struct EmailCodeView: View {
         }
     }
 
+    // simple: the code, Google for a Gmail address, and the link that
+    // sends a new code. The whole code goes by itself; the button comes
+    // only where it did not (a request that failed, the refused code typed
+    // again), as nothing else on the screen would send it.
+    private var simple: some View {
+        VStack(spacing: 14) {
+            if let message {
+                ErrorLine(message)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let hint {
+                HintLine(hint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if expired {
+                MainButton(
+                    title: sending ? AuthScreenStrings.codeSending : AuthScreenStrings.codeResend,
+                    busy: sending, identifier: "auth.primary"
+                ) { Task { await viewModel.resendCode() } }
+            } else {
+                slots
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if viewModel.codeNeedsButton {
+                    MainButton(title: AuthScreenStrings.continueButton, identifier: "auth.primary") {
+                        Task { await viewModel.submitCode() }
+                    }
+                }
+            }
+            if viewModel.offersGoogle(entry, in: style.layout) {
+                WayButton(
+                    way: .google, title: FirstView.fullName(.google), busy: viewModel.isBusy(with: .google),
+                    identifier: "auth.code.google"
+                ) { Task { await viewModel.signInWithGoogleInstead() } }
+                .disabled(viewModel.isBusy)
+            }
+            if !expired {
+                if checking || sending {
+                    // In the link's place, so that nothing moves.
+                    HStack(spacing: 8) {
+                        WindowSpinner(color: style.palette.muted, size: 14)
+                        Text(checking ? AuthScreenStrings.codeChecking : AuthScreenStrings.codeSending)
+                            .font(style.linkFont)
+                            .foregroundStyle(style.palette.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 6)
+                } else {
+                    TextLink(AuthScreenStrings.codeResend, identifier: "auth.code.resend") {
+                        Task { await viewModel.resendCode() }
+                    }
+                    .padding(.top, 6)
+                    .disabled(viewModel.isBusy)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     @ViewBuilder
     private var classic: some View {
         Text(AuthScreenStrings.codeLabel)
@@ -1156,10 +1247,11 @@ struct EmailCodeView: View {
     }
 }
 
-// MARK: - No account yet
+// MARK: - No account for the address
 
 // NoAccountView follows a right code for an address that has no
-// account: it asks whether to make one.
+// account: it asks whether to make one. Whoever is finding the account
+// they have is told so instead, and tries another address.
 struct NoAccountView: View {
     @ObservedObject var viewModel: AuthScreenViewModel
     let entry: EmailCodeEntry
@@ -1170,10 +1262,27 @@ struct NoAccountView: View {
         self.entry = entry
     }
 
+    // createButton makes the account, on this step and on the same
+    // question after Apple, Google or a provider. It agrees to the terms:
+    // not by a Return meant for the code or the field.
+    static func createButton(busy: Bool, action: @escaping () -> Void) -> MainButton {
+        MainButton(
+            title: AuthScreenStrings.createAccount, busy: busy, takesReturn: false, identifier: "auth.primary",
+            action: action)
+    }
+
+    // title heads this step, and the same question after Apple, Google
+    // or a provider.
+    static func title(appName: String) -> String {
+        appName.isEmpty
+            ? AuthScreenStrings.noAccountTitle : String(format: AuthScreenStrings.noAccountTitleNamed, appName)
+    }
+
     var body: some View {
         StepFrame(
-            icon: .glyph(.symbol("person.badge.plus")),
-            title: AuthScreenStrings.noAccountTitle,
+            icon: style.isSimple ? .logo : .glyph(.symbol("person.badge.plus")),
+            title: entry.findsAccount
+                ? AuthScreenStrings.identityFindTitle : NoAccountView.title(appName: style.appName),
             sub: WindowText.filled(AuthScreenStrings.noAccountSub, entry.email, ink: style.palette.ink),
             leave: viewModel.leave(in: style.layout, step: "noAccount"),
             identifier: "auth.noAccount"
@@ -1183,26 +1292,34 @@ struct NoAccountView: View {
                     .padding(.top, 16)
             }
         } bottom: {
-            MainButton(
-                title: AuthScreenStrings.createNewAccount,
-                busy: viewModel.activity == .code || viewModel.activity == .resend,
-                // It agrees to the terms: not by a Return meant for the code.
-                takesReturn: false,
-                identifier: "auth.primary"
-            ) { Task { await viewModel.createAccount() } }
-            .padding(.top, style.isCircles ? 0 : 24)
-            if let terms = viewModel.terms {
-                AgreesLine(terms: terms).padding(.top, 12)
+            if entry.findsAccount {
+                MainButton(
+                    title: AuthScreenStrings.identityFindAnother, takesReturn: false, identifier: "auth.primary"
+                ) { viewModel.goBack() }
+                .padding(.top, style.isCircles ? 0 : 24)
+            } else {
+                create
             }
-            // Classic draws the step's leave as this link itself.
-            if style.isCircles {
-                TextLink(AuthScreenStrings.useAnotherEmail, identifier: "auth.noAccount.anotherEmail") {
-                    viewModel.goBack()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 14)
-                .disabled(viewModel.isBusy)
+        }
+    }
+
+    @ViewBuilder
+    private var create: some View {
+        NoAccountView.createButton(busy: viewModel.activity == .code || viewModel.activity == .resend) {
+            Task { await viewModel.createAccount() }
+        }
+        .padding(.top, style.isCircles ? 0 : 24)
+        if let terms = viewModel.terms {
+            AgreesLine(terms: terms).padding(.top, 12)
+        }
+        // Classic draws the step's leave as this link itself.
+        if style.isCircles {
+            TextLink(AuthScreenStrings.useAnotherEmail, identifier: "auth.noAccount.anotherEmail") {
+                viewModel.goBack()
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+            .disabled(viewModel.isBusy)
         }
     }
 }

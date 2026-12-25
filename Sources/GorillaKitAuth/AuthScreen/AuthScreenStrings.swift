@@ -42,6 +42,11 @@ internal enum AuthScreenStrings {
     static let creditLabel = localized("auth.credit.label", "Powered by gkit")
     static let back = localized("auth.back", "Back")
 
+    // The simple layout: its first screen, and what is behind "Other ways"
+    static let fieldYourEmail = localized("auth.simple.email", "Your email")
+    static let otherWays = localized("auth.simple.otherWays", "Other ways")
+    static let otherWaysTitle = localized("auth.simple.otherWays.title", "Other ways to sign in")
+
     // The first screen of the circles layout, where signing in and
     // signing up are one, and its email and password steps
     static let firstTitle = localized("auth.first.title", "Sign in to %@")
@@ -109,17 +114,16 @@ internal enum AuthScreenStrings {
     static let codeExpiredSub = localized("auth.code.expired.sub", "Codes work for 15 minutes. Send a new one to %@")
     static let codeDigits = localized("auth.code.digits", "%d of 6 digits entered")
     // The code was right, and its address has no account
-    static let noAccountTitle = localized("auth.noAccount.title", "No account yet")
-    static let noAccountSub = localized("auth.noAccount.sub", "There\u{2019}s no account for %@. Create one?")
+    static let noAccountTitle = localized("auth.noAccount.title", "Create your account")
+    static let noAccountTitleNamed = localized("auth.noAccount.titleNamed", "Create your %@ account")
+    static let noAccountSub = localized("auth.noAccount.sub", "There\u{2019}s no account for %@ yet.")
     static let useAnotherEmail = localized("auth.noAccount.anotherEmail", "Use another email")
-    static let createNewAccount = localized("auth.noAccount.create", "Create new account")
+    static let createAccount = localized("auth.noAccount.create", "Create account")
     static let creatingAgreesBoth = localized(
         "auth.noAccount.agreesBoth", "Creating an account means you agree to the %1$@ and %2$@.")
     static let creatingAgreesOne = localized(
         "auth.noAccount.agreesOne", "Creating an account means you agree to the %@.")
     // An Apple, Google or provider account nobody signed up with
-    static let identityNewTitle = localized("auth.identity.new.title", "No account yet")
-    static let identityNewTitleNamed = localized("auth.identity.new.titleNamed", "No %@ account yet")
     static let identityNewSub = localized(
         "auth.identity.new.sub",
         "This %@ account isn\u{2019}t connected to this app. Have you signed in another way before?")
@@ -127,6 +131,18 @@ internal enum AuthScreenStrings {
         "auth.identity.new.subNamed",
         "This %1$@ account isn\u{2019}t connected to %2$@. Have you signed in another way before?")
     static let identityAnotherWay = localized("auth.identity.anotherWay", "Sign in another way")
+    // "Already have an account? Find it", the last two words a link
+    static let identityHave = localized("auth.identity.have", "Already have an account?")
+    static let identityHaveFind = localized("auth.identity.have.find", "Find it")
+    static let identityHaveSignIn = localized(
+        "auth.identity.have.signIn", "Already have an account? Sign in")
+    // "Find it", in the simple layout
+    static let identityFindTitle = localized("auth.identity.find.title", "Find your account")
+    static let identityFindSub = localized("auth.identity.find.sub", "Enter the email you used before.")
+    static let identityFindConnects = localized(
+        "auth.identity.find.connects",
+        "Enter the email you used before. We\u{2019}ll connect %@ to that account.")
+    static let identityFindAnother = localized("auth.identity.find.another", "Try another email")
     static let identityKnownTitle = localized("auth.identity.known.title", "You already have an account")
     static let identityKnownConnects = localized(
         "auth.identity.known.connects",

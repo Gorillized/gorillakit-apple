@@ -966,6 +966,7 @@ public struct EffectiveSettings: Codable, Sendable {
     public let hideGkitCredit: Bool
     public let issuer: String
     public let jwksUrl: String
+    public let linkGoogleByEmail: Bool
     public let magicLinkBaseUrl: String
     public let passkeyOrigins: [String]
     public let passkeyRpId: String
@@ -974,6 +975,7 @@ public struct EffectiveSettings: Codable, Sendable {
     public let privacyUrl: String
     public let qrSignIn: Bool
     public let refreshTokenTtlSeconds: Int
+    public let rememberPerson: Bool
     public let signInLayout: String
     public let signInReturnUrls: [String]
     public let termsUrl: String
@@ -1001,6 +1003,7 @@ public struct EffectiveSettings: Codable, Sendable {
         case hideGkitCredit = "hide_gkit_credit"
         case issuer
         case jwksUrl = "jwks_url"
+        case linkGoogleByEmail = "link_google_by_email"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
@@ -1009,6 +1012,7 @@ public struct EffectiveSettings: Codable, Sendable {
         case privacyUrl = "privacy_url"
         case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case rememberPerson = "remember_person"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
         case termsUrl = "terms_url"
@@ -1037,6 +1041,7 @@ public struct EffectiveSettings: Codable, Sendable {
         hideGkitCredit: Bool,
         issuer: String,
         jwksUrl: String,
+        linkGoogleByEmail: Bool,
         magicLinkBaseUrl: String,
         passkeyOrigins: [String],
         passkeyRpId: String,
@@ -1045,6 +1050,7 @@ public struct EffectiveSettings: Codable, Sendable {
         privacyUrl: String,
         qrSignIn: Bool,
         refreshTokenTtlSeconds: Int,
+        rememberPerson: Bool,
         signInLayout: String,
         signInReturnUrls: [String],
         termsUrl: String,
@@ -1071,6 +1077,7 @@ public struct EffectiveSettings: Codable, Sendable {
         self.hideGkitCredit = hideGkitCredit
         self.issuer = issuer
         self.jwksUrl = jwksUrl
+        self.linkGoogleByEmail = linkGoogleByEmail
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
@@ -1079,6 +1086,7 @@ public struct EffectiveSettings: Codable, Sendable {
         self.privacyUrl = privacyUrl
         self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.rememberPerson = rememberPerson
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
         self.termsUrl = termsUrl
@@ -2840,6 +2848,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
     public let hideGkitCredit: Bool
     public let issuer: String
     public let jwksUrl: String
+    public let linkGoogleByEmail: Bool
     public let magicLinkBaseUrl: String
     public let passkeyOrigins: [String]
     public let passkeyRpId: String
@@ -2848,6 +2857,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
     public let privacyUrl: String
     public let qrSignIn: Bool
     public let refreshTokenTtlSeconds: Int
+    public let rememberPerson: Bool
     public let signInLayout: String
     public let signInReturnUrls: [String]
     public let termsUrl: String
@@ -2875,6 +2885,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         case hideGkitCredit = "hide_gkit_credit"
         case issuer
         case jwksUrl = "jwks_url"
+        case linkGoogleByEmail = "link_google_by_email"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
@@ -2883,6 +2894,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         case privacyUrl = "privacy_url"
         case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case rememberPerson = "remember_person"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
         case termsUrl = "terms_url"
@@ -2911,6 +2923,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         hideGkitCredit: Bool,
         issuer: String,
         jwksUrl: String,
+        linkGoogleByEmail: Bool,
         magicLinkBaseUrl: String,
         passkeyOrigins: [String],
         passkeyRpId: String,
@@ -2919,6 +2932,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         privacyUrl: String,
         qrSignIn: Bool,
         refreshTokenTtlSeconds: Int,
+        rememberPerson: Bool,
         signInLayout: String,
         signInReturnUrls: [String],
         termsUrl: String,
@@ -2945,6 +2959,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         self.hideGkitCredit = hideGkitCredit
         self.issuer = issuer
         self.jwksUrl = jwksUrl
+        self.linkGoogleByEmail = linkGoogleByEmail
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
@@ -2953,6 +2968,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         self.privacyUrl = privacyUrl
         self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.rememberPerson = rememberPerson
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
         self.termsUrl = termsUrl
@@ -2979,6 +2995,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
     public let enabledFactors: [String]?
     public let googleClientIds: [String]?
     public let hideGkitCredit: Bool?
+    public let linkGoogleByEmail: Bool?
     public let magicLinkBaseUrl: String?
     public let passkeyOrigins: [String]?
     public let passkeyRpId: String?
@@ -2987,6 +3004,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
     public let privacyUrl: String?
     public let qrSignIn: Bool?
     public let refreshTokenTtlSeconds: Int?
+    public let rememberPerson: Bool?
     public let signInLayout: String?
     public let signInReturnUrls: [String]?
     public let termsUrl: String?
@@ -3011,6 +3029,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
         case hideGkitCredit = "hide_gkit_credit"
+        case linkGoogleByEmail = "link_google_by_email"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
@@ -3019,6 +3038,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         case privacyUrl = "privacy_url"
         case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case rememberPerson = "remember_person"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
         case termsUrl = "terms_url"
@@ -3044,6 +3064,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         enabledFactors: [String]? = nil,
         googleClientIds: [String]? = nil,
         hideGkitCredit: Bool? = nil,
+        linkGoogleByEmail: Bool? = nil,
         magicLinkBaseUrl: String? = nil,
         passkeyOrigins: [String]? = nil,
         passkeyRpId: String? = nil,
@@ -3052,6 +3073,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         privacyUrl: String? = nil,
         qrSignIn: Bool? = nil,
         refreshTokenTtlSeconds: Int? = nil,
+        rememberPerson: Bool? = nil,
         signInLayout: String? = nil,
         signInReturnUrls: [String]? = nil,
         termsUrl: String? = nil,
@@ -3075,6 +3097,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
         self.hideGkitCredit = hideGkitCredit
+        self.linkGoogleByEmail = linkGoogleByEmail
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
@@ -3083,6 +3106,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         self.privacyUrl = privacyUrl
         self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.rememberPerson = rememberPerson
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
         self.termsUrl = termsUrl
@@ -3139,6 +3163,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
     public let enabledFactors: [String]?
     public let googleClientIds: [String]?
     public let hideGkitCredit: Bool?
+    public let linkGoogleByEmail: Bool?
     public let magicLinkBaseUrl: String?
     public let passkeyOrigins: [String]?
     public let passkeyRpId: String?
@@ -3148,6 +3173,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
     public let projectId: String?
     public let qrSignIn: Bool?
     public let refreshTokenTtlSeconds: Int?
+    public let rememberPerson: Bool?
     public let signInLayout: String?
     public let signInReturnUrls: [String]?
     public let termsUrl: String?
@@ -3173,6 +3199,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         case enabledFactors = "enabled_factors"
         case googleClientIds = "google_client_ids"
         case hideGkitCredit = "hide_gkit_credit"
+        case linkGoogleByEmail = "link_google_by_email"
         case magicLinkBaseUrl = "magic_link_base_url"
         case passkeyOrigins = "passkey_origins"
         case passkeyRpId = "passkey_rp_id"
@@ -3182,6 +3209,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         case projectId = "project_id"
         case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
+        case rememberPerson = "remember_person"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
         case termsUrl = "terms_url"
@@ -3208,6 +3236,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         enabledFactors: [String]? = nil,
         googleClientIds: [String]? = nil,
         hideGkitCredit: Bool? = nil,
+        linkGoogleByEmail: Bool? = nil,
         magicLinkBaseUrl: String? = nil,
         passkeyOrigins: [String]? = nil,
         passkeyRpId: String? = nil,
@@ -3217,6 +3246,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         projectId: String? = nil,
         qrSignIn: Bool? = nil,
         refreshTokenTtlSeconds: Int? = nil,
+        rememberPerson: Bool? = nil,
         signInLayout: String? = nil,
         signInReturnUrls: [String]? = nil,
         termsUrl: String? = nil,
@@ -3241,6 +3271,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         self.enabledFactors = enabledFactors
         self.googleClientIds = googleClientIds
         self.hideGkitCredit = hideGkitCredit
+        self.linkGoogleByEmail = linkGoogleByEmail
         self.magicLinkBaseUrl = magicLinkBaseUrl
         self.passkeyOrigins = passkeyOrigins
         self.passkeyRpId = passkeyRpId
@@ -3250,6 +3281,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         self.projectId = projectId
         self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
+        self.rememberPerson = rememberPerson
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
         self.termsUrl = termsUrl
@@ -4271,6 +4303,7 @@ public struct SignInLookWire: Codable, Sendable {
     public let hideCredit: Bool?
     public let layout: String?
     public let logoUrl: String?
+    public let rememberPerson: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case accent
@@ -4279,6 +4312,7 @@ public struct SignInLookWire: Codable, Sendable {
         case hideCredit = "hide_credit"
         case layout
         case logoUrl = "logo_url"
+        case rememberPerson = "remember_person"
     }
 
     public init(
@@ -4287,7 +4321,8 @@ public struct SignInLookWire: Codable, Sendable {
         appName: String? = nil,
         hideCredit: Bool? = nil,
         layout: String? = nil,
-        logoUrl: String? = nil
+        logoUrl: String? = nil,
+        rememberPerson: Bool? = nil
     ) {
         self.accent = accent
         self.accentDark = accentDark
@@ -4295,6 +4330,7 @@ public struct SignInLookWire: Codable, Sendable {
         self.hideCredit = hideCredit
         self.layout = layout
         self.logoUrl = logoUrl
+        self.rememberPerson = rememberPerson
     }
 }
 
@@ -4431,6 +4467,7 @@ public struct SignInOptionsResponseLook: Codable, Sendable {
     public let hideCredit: Bool?
     public let layout: String?
     public let logoUrl: String?
+    public let rememberPerson: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case accent
@@ -4439,6 +4476,7 @@ public struct SignInOptionsResponseLook: Codable, Sendable {
         case hideCredit = "hide_credit"
         case layout
         case logoUrl = "logo_url"
+        case rememberPerson = "remember_person"
     }
 
     public init(
@@ -4447,7 +4485,8 @@ public struct SignInOptionsResponseLook: Codable, Sendable {
         appName: String? = nil,
         hideCredit: Bool? = nil,
         layout: String? = nil,
-        logoUrl: String? = nil
+        logoUrl: String? = nil,
+        rememberPerson: Bool? = nil
     ) {
         self.accent = accent
         self.accentDark = accentDark
@@ -4455,6 +4494,7 @@ public struct SignInOptionsResponseLook: Codable, Sendable {
         self.hideCredit = hideCredit
         self.layout = layout
         self.logoUrl = logoUrl
+        self.rememberPerson = rememberPerson
     }
 }
 

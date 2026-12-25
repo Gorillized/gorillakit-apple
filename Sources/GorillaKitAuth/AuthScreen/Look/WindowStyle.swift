@@ -10,7 +10,7 @@ import SwiftUI
 // ones). `compact` is the phone's set: a window narrower than 520
 // points.
 struct WindowStyle: DynamicProperty {
-    @Environment(\.authScreenTheme) private var theme
+    @Environment(\.authScreenTheme) var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.authScreenCompact) private var isCompact
     // unit is 100 points at the person's text size: every font size
@@ -45,7 +45,10 @@ struct WindowStyle: DynamicProperty {
 
     var compact: Bool { isCompact }
     var layout: AuthScreenLayout { theme.effectiveLayout }
-    var isCircles: Bool { layout == .circles }
+    // isCircles: the small card and its parts, which `simple` shares.
+    // isSimple is what `simple` alone does its own way.
+    var isCircles: Bool { layout.smallCard }
+    var isSimple: Bool { layout == .simple }
     var palette: AuthScreenPalette { theme.palette(for: scheme) }
     var appName: String { theme.appName }
     var logo: AuthScreenLogo? { theme.logo }
@@ -194,7 +197,7 @@ enum WindowCard {
     static func minHeight(
         _ layout: AuthScreenLayout, compact: Bool, width: CGFloat, available: CGFloat = .infinity
     ) -> CGFloat {
-        guard layout == .circles else { return 0 }
+        guard layout.smallCard else { return 0 }
         let fixed = compact ? (width / WindowStyle.phoneRatio).rounded() : circlesHeight
         return min(fixed, max(leastHeight, available - 2 * margin))
     }

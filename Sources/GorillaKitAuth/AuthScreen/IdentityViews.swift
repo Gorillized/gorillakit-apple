@@ -62,9 +62,7 @@ struct IdentityPromptView: View {
 
     private var title: String {
         if known { return AuthScreenStrings.identityKnownTitle }
-        return style.appName.isEmpty
-            ? AuthScreenStrings.identityNewTitle
-            : String(format: AuthScreenStrings.identityNewTitleNamed, style.appName)
+        return NoAccountView.title(appName: style.appName)
     }
 
     // words name the way the other account is signed in to, the first one
@@ -72,7 +70,7 @@ struct IdentityPromptView: View {
     private var words: String {
         let offered = viewModel.waysBack(prompt).first
         let elsewhere = prompt.identity.methods.compactMap(AuthScreenMethod.init(method:)).first { $0 != way }
-        guard known, let before = offered ?? elsewhere else {
+        guard let before = offered ?? elsewhere else {
             return style.appName.isEmpty
                 ? String(format: AuthScreenStrings.identityNewSub, provider)
                 : String(format: AuthScreenStrings.identityNewSubNamed, provider, style.appName)
@@ -100,49 +98,86 @@ struct IdentityPromptView: View {
                 if let email = prompt.identity.email {
                     IdentityRow(way: way, words: email)
                 }
-                Text(words)
-                    .font(style.font(15))
-                    .foregroundStyle(style.palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                if known {
+                    Text(words)
+                        .font(style.font(15))
+                        .foregroundStyle(style.palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let message = viewModel.error?.errorDescription {
                     ErrorLine(message)
+                }
+                if !known {
+                    // New people are most of who comes here: the button is
+                    // right under who they are.
+                    newAccount
                 }
             }
             .padding(.top, style.isCircles ? 16 : 20)
         } bottom: {
-            VStack(spacing: 10) {
-                let ways = viewModel.waysBack(prompt)
-                if ways.isEmpty && known {
-                    // An account is there, and this window cannot open it:
-                    // a second one is still not what is offered first.
-                    MainButton(
-                        title: AuthScreenStrings.identityAnotherWay, identifier: "auth.identity.anotherWay"
-                    ) { viewModel.signInAnotherWay() }
-                } else if ways.isEmpty {
-                    MainButton(
-                        title: AuthScreenStrings.identityAnotherWay, secondary: true,
-                        identifier: "auth.identity.anotherWay"
-                    ) { viewModel.signInAnotherWay() }
-                    MainButton(
-                        title: AuthScreenStrings.createNewAccount,
-                        busy: viewModel.activity == .createAccount, takesReturn: false, identifier: "auth.primary"
-                    ) { create() }
-                } else {
-                    ForEach(ways, id: \.self) { before in
-                        back(before, first: before == ways.first)
-                    }
-                }
-                if known {
-                    TextLink(AuthScreenStrings.identitySeparate, identifier: "auth.identity.separate") { create() }
-                        .disabled(viewModel.isBusy)
-                        .padding(.top, 8)
-                }
-                if let terms = viewModel.terms {
-                    AgreesLine(terms: terms).padding(.top, 2)
+            if known { existing }
+        }
+    }
+
+    private var newAccount: some View {
+        VStack(spacing: 10) {
+            NoAccountView.createButton(busy: viewModel.activity == .createAccount) { create() }
+            if let terms = viewModel.terms {
+                AgreesLine(terms: terms).padding(.top, 2)
+            }
+            haveAccount
+            .multilineTextAlignment(.center)
+            // Its two lines at large text sizes count in the card's height.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
+            .disabled(viewModel.isBusy)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // haveAccount is for someone who has an account: "Find it" asks for the
+    // email they used before, "Sign in" goes to the first screen.
+    @ViewBuilder
+    private var haveAccount: some View {
+        if viewModel.offersFinding(prompt, in: style.layout) {
+            TextLink(
+                AuthScreenStrings.identityHaveFind, lead: AuthScreenStrings.identityHave,
+                identifier: "auth.identity.find"
+            ) { viewModel.findAccount() }
+        } else if style.isSimple {
+            TextLink(
+                AuthScreenStrings.footerSignIn, lead: AuthScreenStrings.identityHave,
+                identifier: "auth.identity.anotherWay"
+            ) { viewModel.signInAnotherWay() }
+        } else {
+            TextLink(AuthScreenStrings.identityHaveSignIn, identifier: "auth.identity.anotherWay") {
+                viewModel.signInAnotherWay()
+            }
+        }
+    }
+
+    private var existing: some View {
+        VStack(spacing: 10) {
+            let ways = viewModel.waysBack(prompt)
+            if ways.isEmpty {
+                // An account is there, and this window cannot open it: a
+                // second one is still not what is offered first.
+                MainButton(
+                    title: AuthScreenStrings.identityAnotherWay, identifier: "auth.identity.anotherWay"
+                ) { viewModel.signInAnotherWay() }
+            } else {
+                ForEach(ways, id: \.self) { before in
+                    back(before, first: before == ways.first)
                 }
             }
-            .padding(.top, style.isCircles ? 0 : 24)
+            TextLink(AuthScreenStrings.identitySeparate, identifier: "auth.identity.separate") { create() }
+                .disabled(viewModel.isBusy)
+                .padding(.top, 8)
+            if let terms = viewModel.terms {
+                AgreesLine(terms: terms).padding(.top, 2)
+            }
         }
+        .padding(.top, style.isCircles ? 0 : 24)
     }
 
     private func create() {
@@ -162,26 +197,72 @@ struct IdentityPromptView: View {
             ) { Task { await viewModel.signInBefore(with: before) } }
         } else if !style.isCircles {
             ClassicMethodButton(
-                way: before, title: FirstView.fullName(before), busy: busy(before),
+                way: before, title: FirstView.fullName(before), busy: viewModel.isBusy(with: before),
                 identifier: "auth.identity.\(before.rawValue)"
             ) { Task { await viewModel.signInBefore(with: before) } }
             .disabled(viewModel.isBusy)
         } else {
             LastUsedButton(
-                way: before, title: FirstView.fullName(before), busy: busy(before), tagged: false,
+                way: before, title: FirstView.fullName(before), busy: viewModel.isBusy(with: before), tagged: false,
                 identifier: "auth.identity.\(before.rawValue)"
             ) { Task { await viewModel.signInBefore(with: before) } }
             .disabled(viewModel.isBusy)
         }
     }
+}
 
-    private func busy(_ before: AuthScreenMethod) -> Bool {
-        switch viewModel.activity {
-        case .apple: return before == .apple
-        case .google: return before == .google
-        case .passkey: return before == .passkey
-        case .provider(let p): return before.provider == p
-        default: return false
+// FindAccountView is "Find it": it asks for the email the person used
+// before, for a code to it, and has the other ways to sign in under it.
+struct FindAccountView: View {
+    @ObservedObject var viewModel: AuthScreenViewModel
+    let prompt: IdentityPrompt
+    private var style = WindowStyle()
+
+    init(viewModel: AuthScreenViewModel, prompt: IdentityPrompt) {
+        self.viewModel = viewModel
+        self.prompt = prompt
+    }
+
+    private var words: String {
+        viewModel.connectsIdentity(prompt)
+            ? String(
+                format: AuthScreenStrings.identityFindConnects,
+                FirstView.shortName(AuthScreenMethod(prompt.pending.factorKind)))
+            : AuthScreenStrings.identityFindSub
+    }
+
+    var body: some View {
+        let invalid = viewModel.entryProblem == .invalidEmail
+        let ways = viewModel.waysToFind(prompt)
+        StepFrame(
+            icon: .logo,
+            title: AuthScreenStrings.identityFindTitle,
+            sub: Text(words),
+            leave: viewModel.leave(in: style.layout, step: "findAccount"),
+            identifier: "auth.findAccount"
+        ) {
+            VStack(alignment: .leading, spacing: 24) {
+                StepField(
+                    label: AuthScreenStrings.fieldYourEmail,
+                    text: $viewModel.email,
+                    kind: .email,
+                    placeholder: AuthScreenStrings.fieldYourEmail,
+                    invalid: invalid,
+                    busy: viewModel.activity == .email,
+                    dimmed: viewModel.email.isEmpty,
+                    error: invalid ? AuthScreenStrings.errorInvalidEmail : viewModel.error?.errorDescription,
+                    errorBelow: invalid,
+                    buttonTitle: AuthScreenStrings.continueButton,
+                    identifier: "auth.email",
+                    // An iPhone's keyboard would cover the ways.
+                    focuses: ways.isEmpty || FirstView.focusesEmail,
+                    onSubmit: { Task { await viewModel.submitOtherEmail() } })
+                    .disabled(viewModel.isBusy && viewModel.activity != .email)
+                if !ways.isEmpty {
+                    WayRows(viewModel: viewModel, ways: ways, lastUsed: viewModel.lastUsed)
+                }
+            }
+            .padding(.top, style.isCircles ? 14 : 22)
         }
     }
 }

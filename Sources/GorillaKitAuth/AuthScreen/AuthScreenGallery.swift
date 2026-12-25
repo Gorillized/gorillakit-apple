@@ -81,6 +81,19 @@ enum AuthScreenGallery {
         }
     }
 
+    // finding is "Find it".
+    private static func finding(_ vm: AuthScreenViewModel) {
+        identity(.google, exists: false)(vm)
+        vm.findAccount()
+    }
+
+    private static func codeForGmail(_ vm: AuthScreenViewModel) {
+        var entry = EmailCodeEntry(email: "alex@gmail.com", sentAt: Date())
+        entry.offersGoogle = true
+        vm.setStateForTesting(.emailCode(entry))
+        vm.setCodeForTesting("482")
+    }
+
     static let items: [Item] = [
         Item(name: "sign-in-every-way") { vm in
             offerEveryWay(vm)
@@ -123,6 +136,34 @@ enum AuthScreenGallery {
         Item(name: "identity-known-provider-error") { vm in
             identity(.github, exists: true, ["google", "passkey", "magic_link"])(vm)
             vm.setErrorForTesting(.network(code: -1009))
+        },
+        Item(name: "identity-new-provider", configure: identity(.github, exists: false)),
+        Item(name: "find-account", configure: finding),
+        Item(name: "find-account-error") { vm in
+            finding(vm)
+            vm.email = "pat@example.com"
+            vm.setErrorForTesting(.rateLimited(retryAfter: 120))
+        },
+        Item(name: "find-account-provider") { vm in
+            identity(.github, exists: false)(vm)
+            vm.setOptionsForTesting(methods: [.apple, .google, .github, .magicLink], terms: terms)
+            vm.findAccount()
+        },
+        Item(name: "find-account-none") { vm in
+            var entry = EmailCodeEntry(email: email, sentAt: Date(), phase: .noAccount)
+            entry.findsAccount = true
+            offerEveryWay(vm)
+            vm.setStateForTesting(.emailCode(entry))
+        },
+        Item(name: "other-ways") { vm in
+            offerEveryWay(vm)
+            vm.setLastUsedForTesting(.google)
+            vm.setEntryStepForTesting(.otherWays)
+        },
+        Item(name: "other-ways-no-passkey") { vm in
+            offerEveryWay(vm)
+            vm.setEntryStepForTesting(.otherWays)
+            vm.setNoPasskeyHereForTesting()
         },
         Item(name: "identity-connected") { vm in
             vm.setStateForTesting(.connected(ConnectedIdentity(before: .apple, added: .google)))
@@ -193,6 +234,16 @@ enum AuthScreenGallery {
         Item(name: "code-hint") { vm in
             vm.setStateForTesting(.emailCode(EmailCodeEntry(
                 email: email, sentAt: Date(), mailService: "icloud", showsMailHint: true)))
+        },
+        Item(name: "code-gmail", configure: codeForGmail),
+        Item(name: "code-gmail-google-failed") { vm in
+            codeForGmail(vm)
+            vm.setErrorForTesting(.googleSignInFailed(message: ""))
+        },
+        // The request failed: the whole code waits for its button.
+        Item(name: "code-not-sent") { vm in
+            code(.entering, typed: "482915")(vm)
+            vm.setErrorForTesting(.network(code: -1009))
         },
         Item(name: "code-wrong", configure: code(.wrong, typed: "")),
         Item(name: "code-expired", configure: code(.expired, typed: "482915")),
@@ -344,7 +395,7 @@ enum AuthScreenGallery {
             onCancel: closable ? {} : nil
         )
         vm.setOptionsForTesting(methods: allMethods, terms: terms)
-        vm.mergesSignUp = theme.effectiveLayout == .circles
+        vm.mergesSignUp = theme.effectiveLayout.smallCard
         item.configure(vm)
         return vm
     }

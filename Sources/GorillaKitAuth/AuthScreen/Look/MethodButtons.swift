@@ -3,7 +3,8 @@ import Foundation
 import SwiftUI
 
 // The buttons of the first screen: a round one per way in the circles
-// layout, a full-width outlined one in classic.
+// layout, a full-width pill in simple, a full-width outlined one in
+// classic.
 
 // WayIcon is the icon of one way to sign in.
 struct WayIcon: View {
@@ -218,6 +219,94 @@ struct LastUsedButton: View {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+// WayButton is one way to sign in in the simple layout, quieter than the
+// main button: the way's icon beside its full wording, in the middle of
+// a pill of the card's whole width. The way last used says so in small
+// words under it.
+//
+// Apple's keeps to Apple's rules: black on white with an outline in
+// light, black on white in dark, in the system font. Google's has the
+// fills of its branding guidelines.
+struct WayButton: View {
+    let way: AuthScreenMethod
+    let title: String
+    var lastUsed: Bool = false
+    var busy: Bool = false
+    let identifier: String
+    let action: () -> Void
+    private var style = WindowStyle()
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(
+        way: AuthScreenMethod, title: String, lastUsed: Bool = false, busy: Bool = false,
+        identifier: String, action: @escaping () -> Void
+    ) {
+        self.way = way
+        self.title = title
+        self.lastUsed = lastUsed
+        self.busy = busy
+        self.identifier = identifier
+        self.action = action
+    }
+
+    static func colours(_ way: AuthScreenMethod, dark: Bool, palette: AuthScreenPalette) -> MethodCircle.Colours {
+        guard way == .google else { return MethodCircle.colours(way, dark: dark, palette: palette) }
+        return dark
+            ? MethodCircle.Colours(
+                fill: AuthScreenPalette.hex(0x131314), ink: AuthScreenPalette.hex(0xE3E3E3),
+                outline: AuthScreenPalette.hex(0x8E918F))
+            : MethodCircle.Colours(
+                // Google's grey button cannot be seen on the sheet's glass.
+                fill: .white, ink: AuthScreenPalette.hex(0x1F1F1F), outline: AuthScreenPalette.hex(0x747775))
+    }
+
+    var body: some View {
+        let colours = WayButton.colours(way, dark: style.dark, palette: style.palette)
+        VStack(spacing: 8) {
+            Button(action: action) {
+                HStack(spacing: 9) {
+                    Group {
+                        if busy {
+                            WindowSpinner(color: colours.ink)
+                        } else {
+                            WayIcon(way).foregroundStyle(colours.ink)
+                        }
+                    }
+                    .frame(width: 20, height: 20)
+                    Text(title)
+                        .font(way == .apple ? style.systemFont(16, .semibold) : style.font(16, .semibold))
+                        .foregroundStyle(colours.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: max(style.buttonHeight, WindowStyle.minTap))
+                .background(ZStack {
+                    Capsule().fill(colours.outline ?? colours.fill)
+                    Capsule().fill(colours.fill).padding(colours.outline == nil ? 0 : 1)
+                })
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressDim())
+            .opacity(isEnabled || busy ? 1 : 0.5)
+            .accessibilityLabel(lastUsed ? String(format: AuthScreenStrings.lastUsedAccessibility, title) : title)
+            .accessibilityIdentifier(identifier)
+            if lastUsed {
+                Text(AuthScreenStrings.lastUsed)
+                    .font(style.label(12))
+                    .foregroundStyle(style.palette.faint)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
 }
 
 // ClassicMethodButton is one way to sign in in the classic layout: an
