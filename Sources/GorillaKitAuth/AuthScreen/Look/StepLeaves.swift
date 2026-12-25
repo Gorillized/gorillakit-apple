@@ -31,6 +31,7 @@ extension AuthScreenViewModel {
         case "mfa", "agentCode": return gone(.back, .under(AuthScreenStrings.useAnotherMethod))
         case "noAccount": return gone(.back, .under(AuthScreenStrings.useAnotherEmail))
         case "restore": return gone(.back, .under(AuthScreenStrings.cancel))
+        case "identity": return gone(.back, .under(AuthScreenStrings.back))
         // The steps left by the X keep it.
         case "entry", "terms", "agentApproval":
             return closes
@@ -96,6 +97,10 @@ extension AuthScreenViewModel {
             return StepLeave(
                 kind: .back, title: AuthScreenStrings.cancel, classic: .under(AuthScreenStrings.cancel),
                 identifier: "auth.restore.cancel", action: { [weak self] in self?.useAnotherWay() })
+        case .identityPrompt:
+            return StepLeave(
+                kind: .back, title: AuthScreenStrings.back, classic: .under(AuthScreenStrings.back),
+                identifier: "auth.back", action: { [weak self] in self?.goBack() })
         case .mfaEnrolPending:
             return closeLeave
         case .agentCode:
@@ -112,7 +117,7 @@ extension AuthScreenViewModel {
             }
         case .agentApproval:
             return closeLeave
-        case .mfaEnrolDone, .signedIn, .agentDone:
+        case .mfaEnrolDone, .signedIn, .agentDone, .connected:
             return nil
         }
     }
@@ -123,7 +128,7 @@ extension AuthScreenViewModel {
     // close), "Start again" on terms that took too long.
     var leavesByMainButton: Bool {
         switch state {
-        case .mfaEnrolDone, .agentDone: return true
+        case .mfaEnrolDone, .agentDone, .connected: return true
         case .signedIn: return canCloseSignedIn
         case .terms(let prompt): return prompt.phase == .timedOut
         default: return false
@@ -144,6 +149,7 @@ extension AuthScreenViewModel {
         }
         switch state {
         case .agentDone: finishAgent()
+        case .connected: finishConnected()
         case .signedIn: closeSignedIn()
         case .terms: leaveTerms()
         default: break

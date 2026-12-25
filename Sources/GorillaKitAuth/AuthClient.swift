@@ -54,12 +54,13 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     private let pendingAppleLock = NSLock()
     private var pendingApple: PendingApple?
 
-    private struct PendingApple {
+    struct PendingApple: Equatable {
         let identityToken: String
         let nonce: String
         var restore: Bool
         let code: String?
-        let termsAgreed: String?
+        var termsAgreed: String?
+        var createAccount: Bool?
     }
 
     // The newest answer of signInOptions, so a sign-in window opened
@@ -221,7 +222,14 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // project with terms a sign-in without it, by a person who has not
     // agreed, throws AuthError.termsRequired: show the terms and call
     // agreeToTerms(ticket:version:). Every sign-in method takes it.
-    public func signInWithApple(restore: Bool = false, termsAgreed: String? = nil) async throws {
+    //
+    // createAccount: false asks first: an Apple account nobody signed up
+    // with throws .identityHasNoAccount and makes nothing; finish with
+    // completeSignInWithApple(createAccount: true). Left out, the account
+    // is made at once.
+    public func signInWithApple(
+        restore: Bool = false, termsAgreed: String? = nil, createAccount: Bool? = nil
+    ) async throws {
         // Apple gets the hash; the server gets the raw nonce and
         // checks it against the hash inside the identity token.
         // A new sign-in replaces one still waiting for its code.
@@ -239,7 +247,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             authorizationCode: appleResult.authorizationCode,
             mfaCode: nil,
             mfaRecoveryCode: nil,
-            termsAgreed: termsAgreed
+            termsAgreed: termsAgreed,
+            createAccount: createAccount
         )
     }
 
@@ -251,11 +260,15 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // waiting for a code.
     //
     // It also finishes one that threw AuthError.principalDeletionPending:
-    // pass restore: true to take the deletion back.
+    // pass restore: true to take the deletion back. And one that threw
+    // .identityHasNoAccount: pass createAccount: true to make the account,
+    // with the version of the terms the person was shown, if any.
     public func completeSignInWithApple(
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
-        restore: Bool? = nil
+        restore: Bool? = nil,
+        createAccount: Bool? = nil,
+        termsAgreed: String? = nil
     ) async throws {
         let began = moments.next()
         guard var pending = takePendingApple() else {
@@ -264,6 +277,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         if let restore {
             pending.restore = restore
         }
+        if let createAccount { pending.createAccount = createAccount }
+        if let termsAgreed { pending.termsAgreed = termsAgreed }
         do {
             try await postAppleSignIn(
                 began: began,
@@ -273,7 +288,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
                 authorizationCode: pending.code,
                 mfaCode: mfaCode,
                 mfaRecoveryCode: mfaRecoveryCode,
-                termsAgreed: pending.termsAgreed
+                termsAgreed: pending.termsAgreed,
+                createAccount: pending.createAccount
             )
         } catch let err as AuthError {
             // A lost connection, a rate limit or a server error leaves
@@ -290,7 +306,9 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func takePendingApple() -> PendingApple? {
+    // takePendingApple and setPendingApple: the window holds an Apple
+    // sign-in that has no account while the person signs in another way.
+    func takePendingApple() -> PendingApple? {
         pendingAppleLock.lock()
         defer { pendingAppleLock.unlock() }
         let p = pendingApple
@@ -298,7 +316,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         return p
     }
 
-    private func setPendingApple(_ p: PendingApple?) {
+    func setPendingApple(_ p: PendingApple?) {
         pendingAppleLock.lock()
         defer { pendingAppleLock.unlock() }
         pendingApple = p
@@ -312,10 +330,12 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         authorizationCode: String?,
         mfaCode: String?,
         mfaRecoveryCode: String?,
-        termsAgreed: String?
+        termsAgreed: String?,
+        createAccount: Bool?
     ) async throws {
         let req = PostSessionAppleRequest(
             authorizationCode: authorizationCode,
+            createAccount: createAccount,
             identityToken: identityToken,
             mfaCode: mfaCode,
             mfaRecoveryCode: mfaRecoveryCode,
@@ -331,14 +351,15 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
                 headers: AuthClient.termsHeaders(termsAgreed)
             )
         } catch let err as AuthError
-            where err == .mfaRequired || err == .mfaInvalid || err == .principalDeletionPending {
+            where err == .mfaRequired || err == .mfaInvalid || err == .principalDeletionPending
+            || err.isIdentityWithoutAccount {
             // The code is spent only once the server signs in, so the
             // retry with the authenticator code, or with restore, sends
             // it again.
             if moments.hasEnded(began) { throw CancellationError() }
             setPendingApple(PendingApple(
                 identityToken: identityToken, nonce: nonce, restore: restore,
-                code: authorizationCode, termsAgreed: termsAgreed))
+                code: authorizationCode, termsAgreed: termsAgreed, createAccount: createAccount))
             throw err
         }
         try await saveSession(
@@ -372,9 +393,11 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         restore: Bool = false,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
-        termsAgreed: String? = nil
+        termsAgreed: String? = nil,
+        createAccount: Bool? = nil
     ) async throws {
         let req = PostSessionGoogleRequest(
+            createAccount: createAccount,
             idToken: idToken,
             mfaCode: mfaCode,
             mfaRecoveryCode: mfaRecoveryCode,
@@ -486,12 +509,14 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         restore: Bool = false,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
-        termsAgreed: String? = nil
+        termsAgreed: String? = nil,
+        createAccount: Bool? = nil
     ) async throws {
         let began = moments.next()
         let resp: PostSessionProviderResponse = try await postJSON(
             path: "/v1/sessions/provider",
             body: PostSessionProviderRequest(
+                createAccount: createAccount,
                 mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, restore: restore ? true : nil,
                 ticket: credential.ticket, verifier: credential.verifier),
             authToken: nil,
@@ -700,7 +725,12 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         _ = try await getToken()
         let nonce = NonceGenerator.make()
         let apple = try await appleDriver.signIn(hashedNonce: nonce.hashed)
-        let body = LinkAppleRequest(identityToken: apple.identityToken, nonce: nonce.raw)
+        return try await linkApple(identityToken: apple.identityToken, nonce: nonce.raw)
+    }
+
+    // linkApple with a token Apple already gave.
+    func linkApple(identityToken: String, nonce: String) async throws -> UUID {
+        let body = LinkAppleRequest(identityToken: identityToken, nonce: nonce)
         let data = try await authorizedAuthRequest(method: "POST", path: "v1/factors/apple", body: try encodeBody(body))
         let resp: LinkedFactorResponse = try decodeServer(data)
         return resp.factorId
@@ -895,6 +925,64 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         return try decodeServer(data)
     }
 
+    // MARK: - Signing a computer in with its QR code
+    //
+    // A computer shows a QR code, and the person scans it with the app
+    // on the phone they are signed in on. These are the phone's side of
+    // it; gkComputerSignIn is the ready-made screen (iPhone and iPad).
+    // A project with qr_sign_in off throws .qrSignInUnavailable.
+
+    // qrSignInCode is the code in what a scanner read, or nil where that
+    // is not an address to sign a computer in with. Take only what the
+    // app's own camera read: a link someone sent could sign them in.
+    public static func qrSignInCode(scanned text: String) -> String? {
+        guard let link = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              link.scheme?.lowercased() == "https" || link.scheme?.lowercased() == "http",
+              link.path.hasSuffix("/ui/qr"),
+              let code = link.fragment, (16...128).contains(code.utf8.count),
+              code.utf8.allSatisfy({ byte in
+                  switch byte {
+                  case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                       UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "_"):
+                      return true
+                  default:
+                      return false
+                  }
+              }) else { return nil }
+        return code
+    }
+
+    // lookUpQRSignIn says which computer asks (POST
+    // /v1/qr_sign_in/request), to show the person before they answer.
+    // The first to ask holds the code; for anyone else, and for one that
+    // is used or expired, it throws .qrCodeInvalid. What it says of the
+    // computer is what its browser sent: it proves nothing.
+    public func lookUpQRSignIn(code: String) async throws -> QRSignInView {
+        let data = try await qrRequest(
+            path: "v1/qr_sign_in/request", body: try encodeBody(PostQRSignInRequestRequest(code: code)))
+        return try decodeServer(data)
+    }
+
+    // answerQRSignIn records the person's answer (POST
+    // /v1/qr_sign_in/approve): allow true signs the computer in to their
+    // account. Call it only for a person who saw lookUpQRSignIn's answer
+    // and pressed a button; ask for Face ID or the passcode first.
+    // Allowing throws .qrSecondFactorNeeded for a session opened without
+    // the account's authenticator code and .qrTermsNotAgreed until the
+    // person agrees to the current terms; denying needs neither.
+    public func answerQRSignIn(code: String, allow: Bool) async throws {
+        _ = try await qrRequest(
+            path: "v1/qr_sign_in/approve", body: try encodeBody(PostQRSignInApproveRequest(allow: allow, code: code)))
+    }
+
+    private func qrRequest(path: String, body: Data) async throws -> Data {
+        do {
+            return try await authorizedAuthRequest(method: "POST", path: path, body: body)
+        } catch AuthError.unexpectedStatus(status: 404, code: nil) {
+            throw AuthError.qrSignInUnavailable
+        }
+    }
+
     // wholeAgentCode is the eight letters of a typed code. A code that
     // is not eight letters is refused here: the server would say the
     // same, and count the try.
@@ -1017,17 +1105,24 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // no-enumeration rule). `kind` is one of "signin", "signup",
     // "email_verify", "password_reset"; `redirectTo` is forwarded into
     // the issued link's `redirect_to` claim.
+    //
+    // Returns the mail service of the address's domain, to say where it
+    // puts an email that is not in the inbox: "icloud", "gmail", or nil
+    // for any other and when the server did not say.
+    @discardableResult
     public func requestMagicLink(
         email: String,
         kind: String = "signin",
         redirectTo: String? = nil
-    ) async throws {
+    ) async throws -> String? {
         let req = PostMagicLinkRequest(email: email, kind: kind, redirectTo: redirectTo)
-        try await postJSONIgnoringResponse(
+        let data = try await postJSONIgnoringResponse(
             path: "/v1/sessions/magic_link/request",
             body: req,
             authToken: nil
         )
+        // An older server sends no body.
+        return (try? JSONDecoder().decode(PostMagicLinkResponse.self, from: data))?.mailService
     }
 
     // redeemMagicLink hits POST /v1/sessions/magic_link/redeem with the
@@ -1719,15 +1814,15 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
         throw AuthClient.refusal(http, data)
     }
 
-    // postJSONIgnoringResponse posts the JSON-encoded body and discards
-    // any 2xx response payload. Used by endpoints that return 202 with
-    // an empty body (e.g. /v1/sessions/magic_link/request, which always
-    // returns 202 per the no-enumeration rule).
+    // postJSONIgnoringResponse posts the JSON-encoded body and reads
+    // nothing into a 2xx answer's payload, which may be empty; it is
+    // returned as it came.
+    @discardableResult
     private func postJSONIgnoringResponse<Req: Encodable>(
         path: String,
         body: Req,
         authToken: String?
-    ) async throws {
+    ) async throws -> Data {
         var url = config.baseURL
         url.appendPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
         var request = URLRequest(url: url)
@@ -1759,7 +1854,7 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
             throw AuthError.unexpectedStatus(status: 0, code: nil)
         }
         if (200..<300).contains(http.statusCode) {
-            return
+            return data
         }
         throw AuthClient.refusal(http, data)
     }
@@ -1789,5 +1884,12 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
 private struct UnsupportedAppleSignInDriver: AppleSignInDriver {
     func signIn(hashedNonce: String) async throws -> AppleIdentityResult {
         throw AuthError.appleSignInFailed(message: "AuthenticationServices is not available on this platform")
+    }
+}
+
+extension AuthError {
+    var isIdentityWithoutAccount: Bool {
+        if case .identityHasNoAccount = self { return true }
+        return false
     }
 }

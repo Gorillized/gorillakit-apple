@@ -70,6 +70,17 @@ enum AuthScreenGallery {
         vm.setLookForTesting(nil, order: everyWay)
     }
 
+    private static func identity(
+        _ kind: FactorKind, exists: Bool, _ methods: [String] = []
+    ) -> @MainActor (AuthScreenViewModel) -> Void {
+        { vm in
+            offerEveryWay(vm)
+            vm.setStateForTesting(.identityPrompt(IdentityPrompt(
+                pending: PrimaryPending(factorKind: kind, email: ""),
+                identity: IdentityWithoutAccount(email: email, accountExists: exists, methods: methods))))
+        }
+    }
+
     static let items: [Item] = [
         Item(name: "sign-in-every-way") { vm in
             offerEveryWay(vm)
@@ -102,6 +113,19 @@ enum AuthScreenGallery {
         Item(name: "no-account-error") { vm in
             code(.noAccount, typed: "482915")(vm)
             vm.setErrorForTesting(.network(code: -1009))
+        },
+        Item(name: "identity-new", configure: identity(.google, exists: false)),
+        Item(name: "identity-new-creating") { vm in
+            identity(.google, exists: false)(vm)
+            vm.setActivityForTesting(.createAccount)
+        },
+        Item(name: "identity-known", configure: identity(.google, exists: true, ["apple", "magic_link"])),
+        Item(name: "identity-known-provider-error") { vm in
+            identity(.github, exists: true, ["google", "passkey", "magic_link"])(vm)
+            vm.setErrorForTesting(.network(code: -1009))
+        },
+        Item(name: "identity-connected") { vm in
+            vm.setStateForTesting(.connected(ConnectedIdentity(before: .apple, added: .google)))
         },
         Item(name: "sign-in") { vm in
             vm.email = email
@@ -166,6 +190,10 @@ enum AuthScreenGallery {
             vm.setOptionsForTesting(methods: nil, terms: nil)
         },
         Item(name: "code", configure: code(.entering, typed: "482")),
+        Item(name: "code-hint") { vm in
+            vm.setStateForTesting(.emailCode(EmailCodeEntry(
+                email: email, sentAt: Date(), mailService: "icloud", showsMailHint: true)))
+        },
         Item(name: "code-wrong", configure: code(.wrong, typed: "")),
         Item(name: "code-expired", configure: code(.expired, typed: "482915")),
         Item(name: "code-checking") { vm in

@@ -197,12 +197,23 @@ public struct EmailCodeEntry: Equatable, Sendable {
     public var phase: Phase
     // resent is true after "Send a new code" sent one.
     public var resent: Bool
+    // mailService is who holds the address's mail (see
+    // AuthClient.requestMagicLink).
+    public var mailService: String?
+    // showsMailHint is true once the step says where else to look for
+    // the email.
+    public var showsMailHint: Bool
 
-    public init(email: String, sentAt: Date, phase: Phase = .entering, resent: Bool = false) {
+    public init(
+        email: String, sentAt: Date, phase: Phase = .entering, resent: Bool = false,
+        mailService: String? = nil, showsMailHint: Bool = false
+    ) {
         self.email = email
         self.sentAt = sentAt
         self.phase = phase
         self.resent = resent
+        self.mailService = mailService
+        self.showsMailHint = showsMailHint
     }
 }
 
@@ -259,4 +270,29 @@ extension AuthScreenViewModel.TOTPEnrolmentArtefacts:
     public var description: String { "TOTPEnrolmentArtefacts(<redacted>)" }
     public var debugDescription: String { description }
     public var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
+// IdentityPrompt is the step that asks before an account is made for an
+// Apple, Google or provider account nobody signed up with.
+public struct IdentityPrompt: Equatable, Sendable {
+    // pending is the sign-in that waits for the answer.
+    public let pending: PrimaryPending
+    public let identity: IdentityWithoutAccount
+
+    public init(pending: PrimaryPending, identity: IdentityWithoutAccount) {
+        self.pending = pending
+        self.identity = identity
+    }
+}
+
+// ConnectedIdentity is the last step after the person signed in the way
+// they used before: the new one now opens the same account.
+public struct ConnectedIdentity: Equatable, Sendable {
+    public let before: FactorKind
+    public let added: FactorKind
+
+    public init(before: FactorKind, added: FactorKind) {
+        self.before = before
+        self.added = added
+    }
 }

@@ -191,7 +191,7 @@ final class SignInWindowMergeTests: XCTestCase {
     func testTheFirstScreenIsTitledSignInToTheApp() {
         XCTAssertEqual(FirstView.firstTitle(appName: "DiveLab"), "Sign in to DiveLab")
         XCTAssertEqual(FirstView.firstTitle(appName: ""), "Sign in")
-        XCTAssertEqual(AuthScreenStrings.firstSub, "New here? This creates your account")
+        XCTAssertEqual(AuthScreenStrings.firstSub, "New here? You can create an account next")
     }
 
     // The keyboard does not jump up when the window opens on an

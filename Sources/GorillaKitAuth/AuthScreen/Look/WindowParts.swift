@@ -618,6 +618,27 @@ struct ErrorLine: View {
     }
 }
 
+// HintLine is a quiet line that comes by itself, where an ErrorLine
+// would be. VoiceOver hears it when it appears.
+struct HintLine: View {
+    let hint: String
+    private var style = WindowStyle()
+
+    init(_ hint: String) {
+        self.hint = hint
+    }
+
+    var body: some View {
+        Text(hint)
+            .font(style.small)
+            .foregroundStyle(style.palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("auth.code.hint")
+            .onAppear { AccessibilityNotification.Announcement(hint).post() }
+    }
+}
+
 // MainButton is a step's main button: a full-width pill in circles, a
 // rounded box in classic, filled with the accent (or ink) in light and
 // white in dark.
@@ -1145,21 +1166,25 @@ struct TermsRow: View {
     // Policy", or the shorter one for a project that names no privacy
     // policy.
     static func sentence(for terms: ProjectTerms) -> Sentence {
+        sentence(for: terms, both: AuthScreenStrings.termsAgreeBoth, one: AuthScreenStrings.termsAgreeOne)
+    }
+
+    static func sentence(for terms: ProjectTerms, both: String, one: String) -> Sentence {
         let termsName = AuthScreenStrings.termsOfUse
         let privacyName = AuthScreenStrings.privacyPolicy
-        let plain: String
-        if terms.privacyURL != nil {
-            plain = String(format: AuthScreenStrings.termsAgreeBoth, termsName, privacyName)
-        } else {
-            plain = String(format: AuthScreenStrings.termsAgreeOne, termsName)
-        }
+        let plain = terms.privacyURL != nil
+            ? String(format: both, termsName, privacyName)
+            : String(format: one, termsName)
         let termsRange = plain.range(of: termsName)
         let privacyRange = terms.privacyURL == nil ? nil : plain.range(of: privacyName, options: .backwards)
         return Sentence(plain: plain, termsRange: termsRange, privacyRange: privacyRange)
     }
 
     private var attributed: AttributedString {
-        let sentence = TermsRow.sentence(for: terms)
+        TermsRow.linked(TermsRow.sentence(for: terms), terms: terms, font: style.linkFont)
+    }
+
+    static func linked(_ sentence: Sentence, terms: ProjectTerms, font: Font) -> AttributedString {
         var out = AttributedString(sentence.plain)
         func link(_ range: Range<String.Index>?, _ url: URL?) {
             guard let range, let url,
@@ -1169,11 +1194,35 @@ struct TermsRow: View {
             // attribute scopes is not Sendable.
             out[lower..<upper][AttributeScopes.FoundationAttributes.LinkAttribute.self] = url
             out[lower..<upper][AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
-            out[lower..<upper][AttributeScopes.SwiftUIAttributes.FontAttribute.self] = style.linkFont
+            out[lower..<upper][AttributeScopes.SwiftUIAttributes.FontAttribute.self] = font
         }
         link(sentence.termsRange, terms.termsLink)
         link(sentence.privacyRange, terms.privacyLink)
         return out
+    }
+}
+
+// AgreesLine is the small line under a button that makes an account:
+// pressing it agrees to the project's terms.
+struct AgreesLine: View {
+    let terms: ProjectTerms
+    private var style = WindowStyle()
+
+    init(terms: ProjectTerms) {
+        self.terms = terms
+    }
+
+    var body: some View {
+        let sentence = TermsRow.sentence(
+            for: terms, both: AuthScreenStrings.creatingAgreesBoth, one: AuthScreenStrings.creatingAgreesOne)
+        Text(TermsRow.linked(sentence, terms: terms, font: style.label(12)))
+            .font(style.label(12))
+            .foregroundStyle(style.palette.muted)
+            .tint(style.palette.muted)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("auth.agrees")
     }
 }
 

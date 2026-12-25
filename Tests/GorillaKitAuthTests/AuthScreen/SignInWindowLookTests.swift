@@ -496,11 +496,11 @@ final class SignInWindowLookTests: XCTestCase {
         await vm.submitEmail()
         guard case .emailCode = vm.state else { return XCTFail("state is \(vm.state)") }
         XCTAssertEqual(vm.stepID, "code")
-        // One screen signs in and signs up: the code is one that makes
-        // the account if there is none.
+        // One screen signs in and signs up, and asks before it makes an
+        // account: the code is a sign-in's.
         let sent = URLProtocolStub.recordedRequests().first?.httpBody
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        XCTAssertEqual(sent?["kind"] as? String, "signup")
+        XCTAssertEqual(sent?["kind"] as? String, "signin")
 
         vm.goBack()
         XCTAssertEqual(vm.state, .entry)

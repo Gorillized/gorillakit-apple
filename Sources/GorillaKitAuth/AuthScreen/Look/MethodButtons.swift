@@ -132,18 +132,21 @@ struct LastUsedButton: View {
     let way: AuthScreenMethod
     let title: String
     var busy: Bool = false
+    // tagged: "Last used" is written under it.
+    var tagged: Bool = true
     let identifier: String
     let action: () -> Void
     private var style = WindowStyle()
     @Environment(\.isEnabled) private var isEnabled
 
     init(
-        way: AuthScreenMethod, title: String, busy: Bool = false,
+        way: AuthScreenMethod, title: String, busy: Bool = false, tagged: Bool = true,
         identifier: String, action: @escaping () -> Void
     ) {
         self.way = way
         self.title = title
         self.busy = busy
+        self.tagged = tagged
         self.identifier = identifier
         self.action = action
     }
@@ -202,14 +205,16 @@ struct LastUsedButton: View {
             }
             .buttonStyle(PressDim())
             .opacity(isEnabled || busy ? 1 : 0.5)
-            .accessibilityLabel(String(format: AuthScreenStrings.lastUsedAccessibility, title))
+            .accessibilityLabel(tagged ? String(format: AuthScreenStrings.lastUsedAccessibility, title) : title)
             .accessibilityIdentifier(identifier)
-            Text(AuthScreenStrings.lastUsed)
-                .font(style.label(12))
-                .foregroundStyle(style.palette.faint)
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityHidden(true)
+            if tagged {
+                Text(AuthScreenStrings.lastUsed)
+                    .font(style.label(12))
+                    .foregroundStyle(style.palette.faint)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
         }
         .frame(maxWidth: .infinity)
     }

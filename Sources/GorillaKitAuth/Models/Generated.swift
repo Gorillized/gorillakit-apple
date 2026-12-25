@@ -972,6 +972,7 @@ public struct EffectiveSettings: Codable, Sendable {
     public let passkeyRpName: String
     public let passwordMinLength: Int
     public let privacyUrl: String
+    public let qrSignIn: Bool
     public let refreshTokenTtlSeconds: Int
     public let signInLayout: String
     public let signInReturnUrls: [String]
@@ -1006,6 +1007,7 @@ public struct EffectiveSettings: Codable, Sendable {
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
         case privacyUrl = "privacy_url"
+        case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
@@ -1041,6 +1043,7 @@ public struct EffectiveSettings: Codable, Sendable {
         passkeyRpName: String,
         passwordMinLength: Int,
         privacyUrl: String,
+        qrSignIn: Bool,
         refreshTokenTtlSeconds: Int,
         signInLayout: String,
         signInReturnUrls: [String],
@@ -1074,6 +1077,7 @@ public struct EffectiveSettings: Codable, Sendable {
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
         self.privacyUrl = privacyUrl
+        self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
@@ -1800,6 +1804,28 @@ public struct ListPasskeysResponsePasskeysItem: Codable, Sendable {
     }
 }
 
+public struct NoAccountData: Codable, Sendable {
+    public let accountExists: Bool
+    public let email: String?
+    public let methods: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case accountExists = "account_exists"
+        case email
+        case methods
+    }
+
+    public init(
+        accountExists: Bool,
+        email: String? = nil,
+        methods: [String]? = nil
+    ) {
+        self.accountExists = accountExists
+        self.email = email
+        self.methods = methods
+    }
+}
+
 public struct PasskeySignUpBeginRequest: Codable, Sendable {
     public let name: String?
 
@@ -1958,8 +1984,63 @@ public struct PostMagicLinkRequest: Codable, Sendable {
     }
 }
 
+public struct PostMagicLinkResponse: Codable, Sendable {
+    public let mailService: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case mailService = "mail_service"
+    }
+
+    public init(mailService: String? = nil) {
+        self.mailService = mailService
+    }
+}
+
+public struct PostQRSignInApproveRequest: Codable, Sendable {
+    public let allow: Bool?
+    public let code: String
+
+    private enum CodingKeys: String, CodingKey {
+        case allow
+        case code
+    }
+
+    public init(
+        allow: Bool? = nil,
+        code: String
+    ) {
+        self.allow = allow
+        self.code = code
+    }
+}
+
+public struct PostQRSignInApproveResponse: Codable, Sendable {
+    public let allowed: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case allowed
+    }
+
+    public init(allowed: Bool) {
+        self.allowed = allowed
+    }
+}
+
+public struct PostQRSignInRequestRequest: Codable, Sendable {
+    public let code: String
+
+    private enum CodingKeys: String, CodingKey {
+        case code
+    }
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
 public struct PostSessionAppleRequest: Codable, Sendable {
     public let authorizationCode: String?
+    public let createAccount: Bool?
     public let identityToken: String
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
@@ -1968,6 +2049,7 @@ public struct PostSessionAppleRequest: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case authorizationCode = "authorization_code"
+        case createAccount = "create_account"
         case identityToken = "identity_token"
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
@@ -1977,6 +2059,7 @@ public struct PostSessionAppleRequest: Codable, Sendable {
 
     public init(
         authorizationCode: String? = nil,
+        createAccount: Bool? = nil,
         identityToken: String,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
@@ -1984,6 +2067,7 @@ public struct PostSessionAppleRequest: Codable, Sendable {
         restore: Bool? = nil
     ) {
         self.authorizationCode = authorizationCode
+        self.createAccount = createAccount
         self.identityToken = identityToken
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
@@ -2083,6 +2167,7 @@ public struct PostSessionEmailCodeResponse: Codable, Sendable {
 }
 
 public struct PostSessionGoogleRequest: Codable, Sendable {
+    public let createAccount: Bool?
     public let idToken: String
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
@@ -2090,6 +2175,7 @@ public struct PostSessionGoogleRequest: Codable, Sendable {
     public let restore: Bool?
 
     private enum CodingKeys: String, CodingKey {
+        case createAccount = "create_account"
         case idToken = "id_token"
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
@@ -2098,12 +2184,14 @@ public struct PostSessionGoogleRequest: Codable, Sendable {
     }
 
     public init(
+        createAccount: Bool? = nil,
         idToken: String,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
         nonce: String,
         restore: Bool? = nil
     ) {
+        self.createAccount = createAccount
         self.idToken = idToken
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
@@ -2199,6 +2287,7 @@ public struct PostSessionPasswordResponse: Codable, Sendable {
 }
 
 public struct PostSessionProviderRequest: Codable, Sendable {
+    public let createAccount: Bool?
     public let mfaCode: String?
     public let mfaRecoveryCode: String?
     public let restore: Bool?
@@ -2206,6 +2295,7 @@ public struct PostSessionProviderRequest: Codable, Sendable {
     public let verifier: String
 
     private enum CodingKeys: String, CodingKey {
+        case createAccount = "create_account"
         case mfaCode = "mfa_code"
         case mfaRecoveryCode = "mfa_recovery_code"
         case restore
@@ -2214,12 +2304,14 @@ public struct PostSessionProviderRequest: Codable, Sendable {
     }
 
     public init(
+        createAccount: Bool? = nil,
         mfaCode: String? = nil,
         mfaRecoveryCode: String? = nil,
         restore: Bool? = nil,
         ticket: String,
         verifier: String
     ) {
+        self.createAccount = createAccount
         self.mfaCode = mfaCode
         self.mfaRecoveryCode = mfaRecoveryCode
         self.restore = restore
@@ -2251,6 +2343,78 @@ public struct PostSessionProviderResponse: Codable, Sendable {
         self.expiresIn = expiresIn
         self.principalId = principalId
         self.refreshToken = refreshToken
+    }
+}
+
+public struct PostSessionQRResponse: Codable, Sendable {
+    public let expiresIn: Int
+    public let interval: Int
+    public let qr: [String]
+    public let requestToken: String
+    public let url: String
+
+    private enum CodingKeys: String, CodingKey {
+        case expiresIn = "expires_in"
+        case interval
+        case qr
+        case requestToken = "request_token"
+        case url
+    }
+
+    public init(
+        expiresIn: Int,
+        interval: Int,
+        qr: [String],
+        requestToken: String,
+        url: String
+    ) {
+        self.expiresIn = expiresIn
+        self.interval = interval
+        self.qr = qr
+        self.requestToken = requestToken
+        self.url = url
+    }
+}
+
+public struct PostSessionQRTokenRequest: Codable, Sendable {
+    public let requestToken: String
+
+    private enum CodingKeys: String, CodingKey {
+        case requestToken = "request_token"
+    }
+
+    public init(requestToken: String) {
+        self.requestToken = requestToken
+    }
+}
+
+public struct PostSessionQRTokenResponse: Codable, Sendable {
+    public let accessToken: String?
+    public let expiresIn: Int?
+    public let principalId: UUID?
+    public let refreshToken: String?
+    public let status: String
+
+    private enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case expiresIn = "expires_in"
+        case principalId = "principal_id"
+        case refreshToken = "refresh_token"
+        case status
+    }
+
+    public init(
+        accessToken: String? = nil,
+        expiresIn: Int? = nil,
+        principalId: UUID? = nil,
+        refreshToken: String? = nil,
+        status: String
+    ) {
+        self.accessToken = accessToken
+        self.expiresIn = expiresIn
+        self.principalId = principalId
+        self.refreshToken = refreshToken
+        self.status = status
     }
 }
 
@@ -2678,6 +2842,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
     public let passkeyRpName: String
     public let passwordMinLength: Int
     public let privacyUrl: String
+    public let qrSignIn: Bool
     public let refreshTokenTtlSeconds: Int
     public let signInLayout: String
     public let signInReturnUrls: [String]
@@ -2712,6 +2877,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
         case privacyUrl = "privacy_url"
+        case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
@@ -2747,6 +2913,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         passkeyRpName: String,
         passwordMinLength: Int,
         privacyUrl: String,
+        qrSignIn: Bool,
         refreshTokenTtlSeconds: Int,
         signInLayout: String,
         signInReturnUrls: [String],
@@ -2780,6 +2947,7 @@ public struct ProjectSettingsOutputEffective: Codable, Sendable {
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
         self.privacyUrl = privacyUrl
+        self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
@@ -2813,6 +2981,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
     public let passkeyRpName: String?
     public let passwordMinLength: Int?
     public let privacyUrl: String?
+    public let qrSignIn: Bool?
     public let refreshTokenTtlSeconds: Int?
     public let signInLayout: String?
     public let signInReturnUrls: [String]?
@@ -2844,6 +3013,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         case passkeyRpName = "passkey_rp_name"
         case passwordMinLength = "password_min_length"
         case privacyUrl = "privacy_url"
+        case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
@@ -2876,6 +3046,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         passkeyRpName: String? = nil,
         passwordMinLength: Int? = nil,
         privacyUrl: String? = nil,
+        qrSignIn: Bool? = nil,
         refreshTokenTtlSeconds: Int? = nil,
         signInLayout: String? = nil,
         signInReturnUrls: [String]? = nil,
@@ -2906,6 +3077,7 @@ public struct ProjectSettingsOutputSettings: Codable, Sendable {
         self.passkeyRpName = passkeyRpName
         self.passwordMinLength = passwordMinLength
         self.privacyUrl = privacyUrl
+        self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
@@ -2970,6 +3142,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
     public let passwordMinLength: Int?
     public let privacyUrl: String?
     public let projectId: String?
+    public let qrSignIn: Bool?
     public let refreshTokenTtlSeconds: Int?
     public let signInLayout: String?
     public let signInReturnUrls: [String]?
@@ -3003,6 +3176,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         case passwordMinLength = "password_min_length"
         case privacyUrl = "privacy_url"
         case projectId = "project_id"
+        case qrSignIn = "qr_sign_in"
         case refreshTokenTtlSeconds = "refresh_token_ttl_seconds"
         case signInLayout = "sign_in_layout"
         case signInReturnUrls = "sign_in_return_urls"
@@ -3037,6 +3211,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         passwordMinLength: Int? = nil,
         privacyUrl: String? = nil,
         projectId: String? = nil,
+        qrSignIn: Bool? = nil,
         refreshTokenTtlSeconds: Int? = nil,
         signInLayout: String? = nil,
         signInReturnUrls: [String]? = nil,
@@ -3069,6 +3244,7 @@ public struct ProjectSettingsSetInput: Codable, Sendable {
         self.passwordMinLength = passwordMinLength
         self.privacyUrl = privacyUrl
         self.projectId = projectId
+        self.qrSignIn = qrSignIn
         self.refreshTokenTtlSeconds = refreshTokenTtlSeconds
         self.signInLayout = signInLayout
         self.signInReturnUrls = signInReturnUrls
@@ -3449,6 +3625,36 @@ public struct ProviderStartResponse: Codable, Sendable {
     ) {
         self.authorizeUrl = authorizeUrl
         self.expiresIn = expiresIn
+    }
+}
+
+public struct QRSignInView: Codable, Sendable {
+    public let browser: String?
+    public let expiresIn: Int
+    public let requestedAt: Date
+    public let requestedIp: String
+    public let sameNetwork: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case browser
+        case expiresIn = "expires_in"
+        case requestedAt = "requested_at"
+        case requestedIp = "requested_ip"
+        case sameNetwork = "same_network"
+    }
+
+    public init(
+        browser: String? = nil,
+        expiresIn: Int,
+        requestedAt: Date,
+        requestedIp: String,
+        sameNetwork: Bool
+    ) {
+        self.browser = browser
+        self.expiresIn = expiresIn
+        self.requestedAt = requestedAt
+        self.requestedIp = requestedIp
+        self.sameNetwork = sameNetwork
     }
 }
 
@@ -4175,6 +4381,7 @@ public struct SignInOptionsResponse: Codable, Sendable {
     public let look: SignInOptionsResponseLook?
     public let methods: [String]
     public let privacyUrl: String?
+    public let qrSignIn: Bool?
     public let termsUrl: String?
     public let termsVersion: String?
 
@@ -4185,6 +4392,7 @@ public struct SignInOptionsResponse: Codable, Sendable {
         case look
         case methods
         case privacyUrl = "privacy_url"
+        case qrSignIn = "qr_sign_in"
         case termsUrl = "terms_url"
         case termsVersion = "terms_version"
     }
@@ -4196,6 +4404,7 @@ public struct SignInOptionsResponse: Codable, Sendable {
         look: SignInOptionsResponseLook? = nil,
         methods: [String],
         privacyUrl: String? = nil,
+        qrSignIn: Bool? = nil,
         termsUrl: String? = nil,
         termsVersion: String? = nil
     ) {
@@ -4205,6 +4414,7 @@ public struct SignInOptionsResponse: Codable, Sendable {
         self.look = look
         self.methods = methods
         self.privacyUrl = privacyUrl
+        self.qrSignIn = qrSignIn
         self.termsUrl = termsUrl
         self.termsVersion = termsVersion
     }

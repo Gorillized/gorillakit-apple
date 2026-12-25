@@ -699,6 +699,53 @@ final class AuthScreenViewModelTests: XCTestCase {
         XCTAssertNil(body(of: "/v1/sessions/email_code"), "an expired code was sent")
     }
 
+    // MARK: - Where else to look for the email
+
+    func testTheStepSaysWhereToLookAfterTwentySecondsWithNothingTyped() async {
+        let clock = TestClock()
+        let vm = await codeStep(clock: clock, sent: #"{"mail_service":"icloud"}"#) { _ in
+            .init(statusCode: 500, data: Data())
+        }
+        clock.advance(by: AuthScreenViewModel.mailHintDelay - 1)
+        vm.showMailHintIfDue()
+        guard case .emailCode(let early) = vm.state else { return XCTFail("state is \(vm.state)") }
+        XCTAssertFalse(early.showsMailHint)
+        clock.advance(by: 1)
+        vm.showMailHintIfDue()
+        guard case .emailCode(let entry) = vm.state else { return XCTFail("state is \(vm.state)") }
+        XCTAssertTrue(entry.showsMailHint)
+        XCTAssertEqual(entry.mailService, "icloud")
+        // A new email starts the wait again.
+        await vm.resendCode()
+        guard case .emailCode(let again) = vm.state else { return XCTFail("state is \(vm.state)") }
+        XCTAssertFalse(again.showsMailHint)
+    }
+
+    func testAnErrorTakesTheHintAwayForGood() async {
+        let clock = TestClock()
+        let vm = await codeStep(clock: clock, sent: #"{"mail_service":"icloud"}"#) { _ in
+            .init(statusCode: 500, data: Data())
+        }
+        clock.advance(by: AuthScreenViewModel.mailHintDelay)
+        vm.showMailHintIfDue()
+        await vm.submitCode("482915")
+        XCTAssertNotNil(vm.error)
+        guard case .emailCode(let entry) = vm.state else { return XCTFail("state is \(vm.state)") }
+        XCTAssertFalse(entry.showsMailHint)
+        XCTAssertEqual(entry.mailService, "icloud")
+    }
+
+    func testNoHintForSomeoneTypingTheCodeOrAnOlderServersEmptyAnswer() async {
+        let clock = TestClock()
+        let vm = await codeStep(clock: clock) { _ in .init(statusCode: 500, data: Data()) }
+        vm.codeChanged(to: "48")
+        clock.advance(by: AuthScreenViewModel.mailHintDelay)
+        vm.showMailHintIfDue()
+        guard case .emailCode(let entry) = vm.state else { return XCTFail("state is \(vm.state)") }
+        XCTAssertFalse(entry.showsMailHint)
+        XCTAssertNil(entry.mailService)
+    }
+
     func testACodeRefusedAsItsTimeRunsOutReadsAsExpired() async {
         let clock = TestClock()
         let vm = await codeStep(clock: clock) { _ in
@@ -1240,11 +1287,12 @@ final class AuthScreenViewModelTests: XCTestCase {
     // `then` answers every request after the one for the email.
     private func codeStep(
         clock: TestClock? = nil,
+        sent: String = "",
         then: @escaping @Sendable (URLRequest) -> URLProtocolStub.StubbedResponse
     ) async -> AuthScreenViewModel {
         URLProtocolStub.reset { request in
             if request.url?.path == "/v1/sessions/magic_link/request" {
-                return .init(statusCode: 202, data: Data())
+                return .init(statusCode: 202, data: Data(sent.utf8))
             }
             return then(request)
         }

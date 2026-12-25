@@ -24,7 +24,7 @@ extension AuthError: LocalizedError {
         case .providerTicketInvalid:       return AuthScreenStrings.errorProviderTicket
         case .providerUnavailable:         return AuthScreenStrings.errorProviderUnavailable
         case .returnURLNotAllowed:         return AuthScreenStrings.errorReturnURL
-        case .noAccount:                   return AuthScreenStrings.errorNoAccount
+        case .noAccount, .identityHasNoAccount: return AuthScreenStrings.errorNoAccount
         case .emailCodeInvalid:            return AuthScreenStrings.errorEmailCodeInvalid
         case .identityTaken:               return AuthScreenStrings.errorIdentityTaken
         case .lastSignInMethod:            return AuthScreenStrings.errorLastSignInMethod
@@ -61,6 +61,10 @@ extension AuthError: LocalizedError {
         case .agentGrantNotFound:          return AuthScreenStrings.agentGrantNotFound
         case .agentToolsInvalid:           return AuthScreenStrings.agentToolsChanged
         case .agentsUnavailable:           return AuthScreenStrings.agentsUnavailable
+        case .qrCodeInvalid:               return AuthScreenStrings.computerExpired
+        case .qrSecondFactorNeeded:        return AuthScreenStrings.computerSecondFactor
+        case .qrTermsNotAgreed:            return AuthScreenStrings.computerTerms
+        case .qrSignInUnavailable:         return AuthScreenStrings.computerUnavailable
         case .unexpectedStatus:            return AuthScreenStrings.errorUnexpected
         }
     }

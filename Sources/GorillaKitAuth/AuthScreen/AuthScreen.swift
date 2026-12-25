@@ -95,6 +95,9 @@ public struct AuthScreen: View {
             onComplete: onComplete, onCancel: onCancel)
     }
 
+    // screenID tells this view from another of the same view model.
+    @State private var screenID = UUID()
+
     // For tests and previews: a view model already in the state to
     // draw, and no request for the project's options.
     internal init(viewModel: AuthScreenViewModel, theme: AuthScreenTheme = .default, loadsOptions: Bool = false) {
@@ -182,7 +185,9 @@ public struct AuthScreen: View {
             link?.closedByItself = { [weak viewModel = viewModel] in viewModel?.windowClosedByItself() }
             link?.leftByItself = { [weak viewModel = viewModel] in viewModel?.stayForNextOpening() }
             link?.gone = { [weak viewModel = viewModel] in viewModel?.windowGone() }
+            viewModel.screenAppeared(screenID)
         }
+        .onDisappear { viewModel.screenDisappeared(screenID) }
         #if os(iOS)
         .background(WindowReader(place: viewModel.place).frame(width: 0, height: 0))
         #elseif os(macOS)
@@ -378,6 +383,10 @@ public struct AuthScreen: View {
             SecondFactorView(viewModel: viewModel, passkeyAgain: pending.factorKind == .passkey)
         case .restorePrompt:
             RestoreView(viewModel: viewModel)
+        case .identityPrompt(let prompt):
+            IdentityPromptView(viewModel: viewModel, prompt: prompt)
+        case .connected(let connected):
+            ConnectedView(viewModel: viewModel, connected: connected)
         case .mfaEnrolPending(let enrolment):
             EnrolView(viewModel: viewModel, enrolment: enrolment)
         case .mfaEnrolDone(let codes):
@@ -1033,6 +1042,20 @@ struct EmailCodeView: View {
         return viewModel.error?.errorDescription
     }
 
+    // hint is where else to look for the email, once the step has waited
+    // a while with nothing typed.
+    private var hint: String? {
+        guard entry.showsMailHint, entry.phase == .entering, message == nil else { return nil }
+        switch entry.mailService {
+        case "icloud":
+            return style.appName.isEmpty
+                ? AuthScreenStrings.codeHintICloudPlain
+                : String(format: AuthScreenStrings.codeHintICloud, style.appName)
+        case "gmail": return AuthScreenStrings.codeHintGmail
+        default: return AuthScreenStrings.codeHintOther
+        }
+    }
+
     private var slots: some View {
         CodeSlots(
             code: code,
@@ -1044,6 +1067,10 @@ struct EmailCodeView: View {
     private var circles: some View {
         if let message {
             ErrorLine(message)
+                .padding(.bottom, 10)
+        }
+        if let hint {
+            HintLine(hint)
                 .padding(.bottom, 10)
         }
         if expired {
@@ -1102,6 +1129,10 @@ struct EmailCodeView: View {
             ErrorLine(message)
                 .padding(.top, 10)
         }
+        if let hint {
+            HintLine(hint)
+                .padding(.top, 10)
+        }
         if expired {
             MainButton(
                 title: sending ? AuthScreenStrings.codeSending : AuthScreenStrings.codeResend,
@@ -1153,11 +1184,16 @@ struct NoAccountView: View {
             }
         } bottom: {
             MainButton(
-                title: AuthScreenStrings.createAccountButton,
+                title: AuthScreenStrings.createNewAccount,
                 busy: viewModel.activity == .code || viewModel.activity == .resend,
+                // It agrees to the terms: not by a Return meant for the code.
+                takesReturn: false,
                 identifier: "auth.primary"
             ) { Task { await viewModel.createAccount() } }
             .padding(.top, style.isCircles ? 0 : 24)
+            if let terms = viewModel.terms {
+                AgreesLine(terms: terms).padding(.top, 12)
+            }
             // Classic draws the step's leave as this link itself.
             if style.isCircles {
                 TextLink(AuthScreenStrings.useAnotherEmail, identifier: "auth.noAccount.anotherEmail") {

@@ -26,6 +26,10 @@ public enum AuthError: Error, Sendable, Equatable {
     // E_AUTH_NO_ACCOUNT: the emailed code is right and its address has
     // no account. Send the same code with createAccount: true to make it.
     case noAccount
+    // identityHasNoAccount: the same for an Apple, Google or provider
+    // sign-in sent with createAccount: false. Nothing was made, and the
+    // same credential can be sent again with createAccount: true.
+    case identityHasNoAccount(IdentityWithoutAccount)
     case emailCodeInvalid        // E_AUTH_EMAIL_CODE_INVALID: wrong, used, expired or out of tries
     case identityTaken           // E_AUTH_IDENTITY_TAKEN: that sign-in belongs to another account
     case lastSignInMethod        // E_AUTH_LAST_SIGN_IN_METHOD: the account's only way in
@@ -93,6 +97,19 @@ public enum AuthError: Error, Sendable, Equatable {
     // The project does not let people connect agents: its agent
     // routes answer as paths nothing serves (a 404 with no code).
     case agentsUnavailable
+    // E_AUTH_QR_CODE_INVALID: the scanned code to sign a computer in
+    // with is unknown, expired, answered, someone else's or another
+    // project's. The server gives one answer for all.
+    case qrCodeInvalid
+    // E_AUTH_QR_SECOND_FACTOR_NEEDED: the account has an authenticator
+    // and this session was opened without its code.
+    case qrSecondFactorNeeded
+    // E_AUTH_QR_TERMS_NOT_AGREED: the person has not agreed to the
+    // project's current terms (see AuthClient.acceptTerms).
+    case qrTermsNotAgreed
+    // The project does not sign computers in with a QR code: its
+    // routes answer as paths nothing serves (a 404 with no code).
+    case qrSignInUnavailable
     case unexpectedStatus(status: Int, code: String?)
 }
 
@@ -182,6 +199,11 @@ internal enum AuthErrorMapper {
             return .unexpectedStatus(status: status, code: problem?.code)
         case "E_AUTH_TERMS_TICKET_INVALID":
             return .termsTicketInvalid
+        case "E_AUTH_NO_ACCOUNT":
+            if let d = problem?.data, let exists = d.accountExists {
+                return .identityHasNoAccount(IdentityWithoutAccount(
+                    email: d.email, accountExists: exists, methods: d.methods ?? []))
+            }
         default:
             break
         }
@@ -291,6 +313,12 @@ internal enum AuthErrorMapper {
             return .agentGrantNotFound
         case "E_AUTH_AGENT_TOOLS_INVALID":
             return .agentToolsInvalid
+        case "E_AUTH_QR_CODE_INVALID":
+            return .qrCodeInvalid
+        case "E_AUTH_QR_SECOND_FACTOR_NEEDED":
+            return .qrSecondFactorNeeded
+        case "E_AUTH_QR_TERMS_NOT_AGREED":
+            return .qrTermsNotAgreed
         default:
             if status == 429 {
                 return .rateLimited(retryAfter: nil)
@@ -322,9 +350,9 @@ internal struct ProblemDocument: Decodable {
     }
 }
 
-// ProblemData is the data of E_AUTH_TERMS_REQUIRED (TermsRequiredData)
-// and E_AUTH_TERMS_VERSION_MISMATCH (TermsVersionData), every field
-// optional so one shape reads both.
+// ProblemData is the data of E_AUTH_TERMS_REQUIRED (TermsRequiredData),
+// E_AUTH_TERMS_VERSION_MISMATCH (TermsVersionData) and E_AUTH_NO_ACCOUNT
+// (NoAccountData), every field optional so one shape reads them all.
 internal struct ProblemData: Decodable {
     let termsTicket: String?
     let termsVersion: String?
@@ -332,6 +360,9 @@ internal struct ProblemData: Decodable {
     let privacyUrl: String?
     let newAccount: Bool?
     let expiresIn: Int?
+    let email: String?
+    let accountExists: Bool?
+    let methods: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case termsTicket = "terms_ticket"
@@ -340,6 +371,9 @@ internal struct ProblemData: Decodable {
         case privacyUrl = "privacy_url"
         case newAccount = "new_account"
         case expiresIn = "expires_in"
+        case email
+        case accountExists = "account_exists"
+        case methods
     }
 }
 
@@ -405,5 +439,23 @@ extension TermsRequired: CustomStringConvertible, CustomDebugStringConvertible, 
 
     public var customMirror: Mirror {
         Mirror(self, children: ["version": terms.version, "newAccount": newAccount, "expiresIn": expiresIn])
+    }
+}
+
+// IdentityWithoutAccount is what auth says of an Apple, Google or
+// provider account nobody has signed up with.
+public struct IdentityWithoutAccount: Equatable, Sendable {
+    // email is the address the provider vouches for, if it gave one.
+    public let email: String?
+    // accountExists: another account holds that address.
+    public let accountExists: Bool
+    // methods are the ways into that account the project offers now, as
+    // auth names them ("apple", "magic_link").
+    public let methods: [String]
+
+    public init(email: String?, accountExists: Bool, methods: [String]) {
+        self.email = email
+        self.accountExists = accountExists
+        self.methods = methods
     }
 }

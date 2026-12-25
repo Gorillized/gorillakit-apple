@@ -45,7 +45,7 @@ internal enum AuthScreenStrings {
     // The first screen of the circles layout, where signing in and
     // signing up are one, and its email and password steps
     static let firstTitle = localized("auth.first.title", "Sign in to %@")
-    static let firstSub = localized("auth.first.sub", "New here? This creates your account")
+    static let firstSub = localized("auth.first.sub", "New here? You can create an account next")
     static let wayEmail = localized("auth.way.email", "Email")
     static let wayEmailAccessibility = localized("auth.way.email.a11y", "Continue with email")
     static let wayPasskeyAccessibility = localized("auth.way.passkey.a11y", "Sign in with a passkey")
@@ -95,6 +95,13 @@ internal enum AuthScreenStrings {
     static let codeLabel = localized("auth.code.label", "Code")
     static let codeField = localized("auth.code.field", "Six-digit code")
     static let codeResend = localized("auth.code.resend", "Send a new code")
+    static let codeHintICloud = localized(
+        "auth.code.hint.icloud", "iCloud may have put it in Junk. Look for your %@ sign-in code.")
+    static let codeHintICloudPlain = localized("auth.code.hint.icloudPlain", "iCloud may have put it in Junk.")
+    static let codeHintGmail = localized(
+        "auth.code.hint.gmail", "Can\u{2019}t find it? Look in Spam and Updates.")
+    static let codeHintOther = localized(
+        "auth.code.hint.other", "Can\u{2019}t find it? Check your junk folder.")
     static let codeChecking = localized("auth.code.checking", "Checking")
     static let codeSending = localized("auth.code.sending", "Sending")
     static let codeWrong = localized("auth.code.wrong", "That code isn\u{2019}t right")
@@ -105,6 +112,37 @@ internal enum AuthScreenStrings {
     static let noAccountTitle = localized("auth.noAccount.title", "No account yet")
     static let noAccountSub = localized("auth.noAccount.sub", "There\u{2019}s no account for %@. Create one?")
     static let useAnotherEmail = localized("auth.noAccount.anotherEmail", "Use another email")
+    static let createNewAccount = localized("auth.noAccount.create", "Create new account")
+    static let creatingAgreesBoth = localized(
+        "auth.noAccount.agreesBoth", "Creating an account means you agree to the %1$@ and %2$@.")
+    static let creatingAgreesOne = localized(
+        "auth.noAccount.agreesOne", "Creating an account means you agree to the %@.")
+    // An Apple, Google or provider account nobody signed up with
+    static let identityNewTitle = localized("auth.identity.new.title", "No account yet")
+    static let identityNewTitleNamed = localized("auth.identity.new.titleNamed", "No %@ account yet")
+    static let identityNewSub = localized(
+        "auth.identity.new.sub",
+        "This %@ account isn\u{2019}t connected to this app. Have you signed in another way before?")
+    static let identityNewSubNamed = localized(
+        "auth.identity.new.subNamed",
+        "This %1$@ account isn\u{2019}t connected to %2$@. Have you signed in another way before?")
+    static let identityAnotherWay = localized("auth.identity.anotherWay", "Sign in another way")
+    static let identityKnownTitle = localized("auth.identity.known.title", "You already have an account")
+    static let identityKnownConnects = localized(
+        "auth.identity.known.connects",
+        "You signed in with %1$@ before. Do that once more, and we\u{2019}ll connect %2$@ to the same account.")
+    static let identityKnownAgain = localized(
+        "auth.identity.known.again",
+        "You signed in with %@ before. Do that again to open the same account.")
+    static let identityAnEmailCode = localized("auth.identity.anEmailCode", "an email code")
+    static let identityAPasskey = localized("auth.identity.aPasskey", "a passkey")
+    static let identityAPassword = localized("auth.identity.aPassword", "a password")
+    static let identityUsePassword = localized("auth.identity.usePassword", "Use your password")
+    static let identityUseEmailCode = localized("auth.identity.useEmailCode", "Use an email code")
+    static let identitySeparate = localized("auth.identity.separate", "Create a separate account")
+    static let identityConnectedTitle = localized("auth.identity.connected.title", "%@ is connected")
+    static let identityConnectedSub = localized(
+        "auth.identity.connected.sub", "Next time, use either one. Both open the same account.")
     static let useAnotherMethod = localized("auth.useAnotherMethod", "Use another way")
 
     // The authenticator code
@@ -337,6 +375,74 @@ internal enum AuthScreenStrings {
         "Google sign-in was cancelled.")
     static let errorUnexpected = localized("auth.error.unexpected",
         "Something went wrong. Please try again.")
+
+    // Signing a computer in with its QR code
+    static let computerButton = localized("auth.computer.button",
+        "Sign in on a computer")
+    static let computerTitle = localized("auth.computer.title",
+        "Sign in on a computer")
+    static let computerSub = localized("auth.computer.sub",
+        "Point the camera at the code on its screen")
+    static let computerNotACode = localized("auth.computer.notACode",
+        "That isn\u{2019}t a code to sign in with")
+    static let computerCameraOff = localized("auth.computer.cameraOff",
+        "Allow the camera in Settings to scan the code")
+    static let computerNoCamera = localized("auth.computer.noCamera",
+        "There\u{2019}s no camera to scan with")
+    static let computerOpenSettings = localized("auth.computer.openSettings",
+        "Open Settings")
+    static let computerAskTitle = localized("auth.computer.ask.title",
+        "Sign in on this computer?")
+    static let computerBrowser = localized("auth.computer.browser",
+        "Browser")
+    static let computerBrowserUnknown = localized("auth.computer.browser.unknown",
+        "Not known")
+    static let computerNetwork = localized("auth.computer.network",
+        "Network")
+    static let computerNetworkSame = localized("auth.computer.network.same",
+        "Same as this phone")
+    static let computerAsked = localized("auth.computer.asked",
+        "Asked")
+    static let computerAskedNow = localized("auth.computer.asked.now",
+        "Just now")
+    static let computerWarning = localized("auth.computer.warning",
+        "Approve only if this is the computer in front of you. If someone sent you the code, tap Deny.")
+    static let computerApprove = localized("auth.computer.approve",
+        "Approve")
+    static let computerDeny = localized("auth.computer.deny",
+        "Deny")
+    static let computerConfirmFaceID = localized("auth.computer.confirm.faceID",
+        "Face ID confirms it\u{2019}s you")
+    static let computerConfirmTouchID = localized("auth.computer.confirm.touchID",
+        "Touch ID confirms it\u{2019}s you")
+    static let computerConfirmPasscode = localized("auth.computer.confirm.passcode",
+        "Your passcode confirms it\u{2019}s you")
+    static let computerConfirmReason = localized("auth.computer.confirm.reason",
+        "Sign in on a computer")
+    static let computerNotConfirmed = localized("auth.computer.notConfirmed",
+        "This phone couldn\u{2019}t confirm it\u{2019}s you. Try again.")
+    static let computerDoneTitle = localized("auth.computer.done.title",
+        "Computer signed in")
+    static let computerDoneSub = localized("auth.computer.done.sub",
+        "You can sign it out at any time in your account settings.")
+    static let computerFailedTitle = localized("auth.computer.failed.title",
+        "Not signed in")
+    static let computerScanAgain = localized("auth.computer.scanAgain",
+        "Scan again")
+    static let computerExpired = localized("auth.computer.expired",
+        "That code is used or has expired. Get a new one on the computer.")
+    static let computerSecondFactor = localized("auth.computer.secondFactor",
+        "This account has an authenticator, and you signed in without its code. Sign in again with the code to sign a computer in.")
+    static let computerTerms = localized("auth.computer.terms",
+        "The terms of use have changed. Sign in again and agree to them to sign a computer in.")
+    static let computerCameraBusy = localized("auth.computer.cameraBusy",
+        "The camera is in use. Close the other app to scan the code")
+    static let computerUnsureTitle = localized("auth.computer.unsure.title",
+        "Check your computer")
+    static let computerUnsure = localized("auth.computer.unsure",
+        "Your answer may not have arrived, so the computer could be signed in. If you didn\u{2019}t want that, sign it out in your account settings.")
+    static let computerUnavailable = localized("auth.computer.unavailable",
+        "This app doesn\u{2019}t sign computers in this way.")
 
     private static func localized(_ key: String, _ fallback: String) -> String {
         // Routes through Bundle.main first so consumers can override
