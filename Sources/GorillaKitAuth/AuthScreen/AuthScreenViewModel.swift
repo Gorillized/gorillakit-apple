@@ -117,6 +117,10 @@ public final class AuthScreenViewModel: ObservableObject {
     @Published public private(set) var activity: Activity?
     @Published public private(set) var error: AuthError?
     @Published public private(set) var entryProblem: EntryProblem?
+    // noPasskeyHere: a passkey was asked of this device and none came
+    // back. The system does not say whether there is none or the person
+    // closed its sheet, so the window's words fit both.
+    @Published public private(set) var noPasskeyHere = false
     // methods are the ways to sign in the project offers; nil while
     // that is not known yet.
     @Published public private(set) var methods: Set<FactorKind>?
@@ -517,6 +521,7 @@ public final class AuthScreenViewModel: ObservableObject {
         self.view = view
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
     }
 
     // showFirstStep goes back to the first screen from the password
@@ -525,6 +530,7 @@ public final class AuthScreenViewModel: ObservableObject {
         guard case .entry = state, activity == nil else { return }
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         entryStep = .first
     }
 
@@ -546,6 +552,7 @@ public final class AuthScreenViewModel: ObservableObject {
         if showsPassword {
             error = nil
             entryProblem = nil
+            noPasskeyHere = false
             entryStep = .password
             return
         }
@@ -592,6 +599,7 @@ public final class AuthScreenViewModel: ObservableObject {
         beginAttempt(.google)
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         activity = .google
         let attempt = self.attempt
         let began = client.signInMoment()
@@ -634,6 +642,7 @@ public final class AuthScreenViewModel: ObservableObject {
         beginAttempt(AuthScreenMethod(FactorKind(provider)))
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         activity = .provider(provider)
         let client = self.client, place = self.place, attempt = self.attempt
         let step = Task { try await client.authorizeWithProvider(provider, purpose: .signIn, place: place) }
@@ -766,6 +775,7 @@ public final class AuthScreenViewModel: ObservableObject {
         agreesToTerms = false
         useAnotherWayNow()
         entryProblem = nil
+        noPasskeyHere = false
         if mode == .connectAgent { state = .agentCode }
     }
 
@@ -838,22 +848,46 @@ public final class AuthScreenViewModel: ObservableObject {
     // typed email when there is one. The one screen of the circles
     // layout is the Sign in view: a passkey there never makes an
     // account.
-    public func signInWithPasskey() async {
+    //
+    // On an iPhone or iPad it asks for this device's own passkeys: with
+    // none, the system would show a QR code to scan, on the very device
+    // the person holds. The window says so instead (`noPasskeyHere`),
+    // and offers `fromAnotherDevice`, which does show the code.
+    public func signInWithPasskey(fromAnotherDevice: Bool = false) async {
         guard activity == nil else { return }
         beginAttempt(.passkey)
-        let signUp = view == .signUp
+        // A passkey from another device is one the person has already.
+        let signUp = view == .signUp && !fromAnotherDevice
         let name = trimmedEmail
         // An account made here has no authenticator yet.
         let pending = signUp ? nil : PrimaryPending(factorKind: .passkey, email: "")
-        await run(.passkey, pending: pending) {
+        let here = !signUp && !fromAnotherDevice && Self.asksThisDeviceOnly
+        passkeyFromHere = here
+        let refused: (AuthError) -> Bool = { [weak self] err in
+            guard here, err == .passkeyCancelled, let self else { return false }
+            self.noPasskeyHere = true
+            return true
+        }
+        await run(.passkey, pending: pending, refused: refused) {
             if signUp {
                 try await self.client.signUpWithPasskey(name: name, termsAgreed: self.attemptTerms)
             } else {
-                try await self.client.signInWithPasskey(termsAgreed: self.attemptTerms)
+                try await self.client.signInWithPasskey(termsAgreed: self.attemptTerms, thisDeviceOnly: here)
             }
             return true
         }
     }
+
+    // asksThisDeviceOnly: true on iPhone and iPad. A Mac shows the code
+    // on a screen the person's phone can scan.
+    #if os(iOS)
+    static var asksThisDeviceOnly = true
+    #else
+    static var asksThisDeviceOnly = false
+    #endif
+    // passkeyFromHere: how the passkey was asked for, for the second
+    // asking with an authenticator's code.
+    private var passkeyFromHere = false
 
     // continueWithEmail emails a six-digit code to the typed address
     // and moves to the code step.
@@ -1121,6 +1155,7 @@ public final class AuthScreenViewModel: ObservableObject {
         state = .entry
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         attemptTerms = nil
     }
 
@@ -1255,7 +1290,8 @@ public final class AuthScreenViewModel: ObservableObject {
             case .passkey:
                 // The system asks for the passkey again: its answer
                 // works once. Closing that sheet leaves this step up.
-                try await self.client.signInWithPasskey(mfaCode: code, termsAgreed: terms)
+                try await self.client.signInWithPasskey(
+                    mfaCode: code, termsAgreed: terms, thisDeviceOnly: self.passkeyFromHere)
             }
             return true
         }
@@ -1419,6 +1455,7 @@ public final class AuthScreenViewModel: ObservableObject {
         self.activity = activity
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         let attempt = self.attempt
         defer {
             if !attempt.isDropped {
@@ -1497,6 +1534,7 @@ public final class AuthScreenViewModel: ObservableObject {
         guard case .entry = state, activity == nil, mode != .mfaEnrol else { return }
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         state = .agentCode
     }
 
@@ -1541,6 +1579,7 @@ public final class AuthScreenViewModel: ObservableObject {
         defer { if held == nil, !attempt.isDropped { activity = nil } }
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         let refusal: AuthError
         do {
             let (view, required) = try await asking {
@@ -1605,6 +1644,7 @@ public final class AuthScreenViewModel: ObservableObject {
         signingInForAgent = false
         error = nil
         entryProblem = nil
+        noPasskeyHere = false
         attemptTerms = nil
         entryStep = .first
         state = .agentCode

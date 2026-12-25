@@ -18,6 +18,8 @@ import SwiftUI
 //     }
 public struct SignInMethodsView: View {
     @StateObject private var viewModel: SignInMethodsViewModel
+    // The provider of this draw; the view model keeps the first one's.
+    private let googleIDToken: SignInMethodsViewModel.GoogleIDTokenProvider?
     @State private var removing: SignInMethodsViewModel.Row?
     @State private var askingEmail = false
     @State private var emailDraft = ""
@@ -28,6 +30,7 @@ public struct SignInMethodsView: View {
         passkeyName: String? = nil,
         googleIDToken: SignInMethodsViewModel.GoogleIDTokenProvider? = nil
     ) {
+        self.googleIDToken = googleIDToken
         _viewModel = StateObject(wrappedValue: SignInMethodsViewModel(
             client: client,
             passkeyName: passkeyName,
@@ -37,6 +40,7 @@ public struct SignInMethodsView: View {
 
     // Test seam, as AuthScreen's.
     internal init(viewModel: SignInMethodsViewModel) {
+        googleIDToken = nil
         _viewModel = StateObject(wrappedValue: viewModel)
     }
 
@@ -130,12 +134,8 @@ public struct SignInMethodsView: View {
                 }
             }
         } icon: {
-            if let provider = SignInProvider(rawValue: row.kind) {
-                ProviderMark(provider)
-                    .frame(width: 20, height: 20)
-            } else {
-                Image(systemName: Self.symbol(for: row.kind))
-            }
+            MethodKindIcon(kind: row.kind)
+                .frame(width: 22, height: 22)
         }
         .accessibilityIdentifier("auth.methods.row.\(row.kind)")
         if row.factorID != nil {
@@ -170,29 +170,46 @@ public struct SignInMethodsView: View {
     private var addMenu: some View {
         Menu {
             if viewModel.canAddApple {
-                Button(AuthScreenStrings.methodApple, systemImage: Self.symbol(for: "apple")) {
+                Button {
                     Task { await viewModel.addApple() }
+                } label: {
+                    menuLabel(AuthScreenStrings.methodApple, kind: "apple")
                 }
             }
             if viewModel.canAddGoogle {
-                Button(AuthScreenStrings.methodGoogle, systemImage: Self.symbol(for: "google")) {
-                    Task { await viewModel.addGoogle() }
+                Button {
+                    let provider = googleIDToken
+                    Task {
+                        if let provider {
+                            await viewModel.addGoogle(using: provider)
+                        } else {
+                            await viewModel.addGoogle()
+                        }
+                    }
+                } label: {
+                    menuLabel(AuthScreenStrings.methodGoogle, kind: "google")
                 }
             }
             ForEach(viewModel.addableProviders, id: \.self) { provider in
-                Button(provider.name) {
+                Button {
                     Task { await viewModel.addProvider(provider) }
+                } label: {
+                    menuLabel(provider.name, kind: provider.rawValue)
                 }
             }
             if viewModel.canAddPasskey {
-                Button(AuthScreenStrings.methodPasskey, systemImage: Self.symbol(for: "passkey")) {
+                Button {
                     Task { await viewModel.addPasskey() }
+                } label: {
+                    menuLabel(AuthScreenStrings.methodPasskey, kind: "passkey")
                 }
             }
             if viewModel.canAddEmail {
-                Button(AuthScreenStrings.methodsAddEmail, systemImage: Self.symbol(for: "email")) {
+                Button {
                     emailDraft = ""
                     askingEmail = true
+                } label: {
+                    menuLabel(AuthScreenStrings.methodsAddEmail, kind: "email")
                 }
             }
         } label: {
@@ -238,14 +255,13 @@ public struct SignInMethodsView: View {
 
     // MARK: - Display
 
-    nonisolated static func symbol(for kind: String) -> String {
-        switch kind {
-        case "apple": return "apple.logo"
-        case "google": return "g.circle"
-        case "passkey": return "person.badge.key"
-        case "password": return "key"
-        case "email": return "envelope"
-        default: return "person.crop.circle"
+    // menuLabel is a menu item: a menu draws an Image and no other view,
+    // so the mark comes as one.
+    private func menuLabel(_ title: String, kind: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            MethodKindIcon.menuImage(for: kind)
         }
     }
 
@@ -265,6 +281,52 @@ public struct SignInMethodsView: View {
             return AuthScreenStrings.methodsLastMessage
         }
         return error.localizedDescription
+    }
+}
+
+// MethodKindIcon is the sign-in window's own icon for a kind of way in,
+// as the server names them.
+struct MethodKindIcon: View {
+    let kind: String
+
+    var body: some View {
+        switch kind {
+        // Black or white, never a list's tint.
+        case "apple": AppleMark().foregroundStyle(.primary)
+        case "google": GoogleMark()
+        case "passkey": GlyphIcon(.key)
+        case "password": GlyphIcon(.lock)
+        case "email": GlyphIcon(.mail)
+        default:
+            if let provider = SignInProvider(rawValue: kind) {
+                ProviderMark(provider)
+            } else {
+                GlyphIcon(.symbol("person.crop.circle"))
+            }
+        }
+    }
+
+    // keepsItsColours is whether the mark has colours of its own; the
+    // others take the text's.
+    static func keepsItsColours(_ kind: String) -> Bool {
+        kind == "google" || kind == "claude"
+    }
+
+    @MainActor private static var drawn: [String: CGImage] = [:]
+
+    // menuImage is the icon as an image, drawn once per kind.
+    @MainActor static func menuImage(for kind: String) -> Image {
+        let scale: CGFloat = 3
+        if drawn[kind] == nil {
+            let renderer = ImageRenderer(content: MethodKindIcon(kind: kind)
+                .foregroundStyle(.black)
+                .frame(width: 22, height: 22))
+            renderer.scale = scale
+            drawn[kind] = renderer.cgImage
+        }
+        guard let image = drawn[kind] else { return Image(systemName: "person.crop.circle") }
+        return Image(decorative: image, scale: scale)
+            .renderingMode(keepsItsColours(kind) ? .original : .template)
     }
 }
 

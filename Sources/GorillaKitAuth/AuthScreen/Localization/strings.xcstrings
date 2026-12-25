@@ -123,6 +123,8 @@
     "auth.error.network" : { "extractionState" : "manual" },
     "auth.error.decode" : { "extractionState" : "manual" },
     "auth.error.passkeyCancelled" : { "extractionState" : "manual" },
+    "auth.passkey.noneHere" : { "extractionState" : "manual" },
+    "auth.passkey.anotherDevice" : { "extractionState" : "manual" },
     "auth.error.passkeyFailed" : { "extractionState" : "manual" },
     "auth.error.passkeyAlreadyRegistered" : { "extractionState" : "manual" },
     "auth.error.passkeySignCountRollback" : { "extractionState" : "manual" },

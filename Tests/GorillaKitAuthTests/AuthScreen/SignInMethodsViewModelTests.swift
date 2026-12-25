@@ -250,6 +250,27 @@ final class SignInMethodsViewModelTests: XCTestCase {
         XCTAssertEqual(vm.rows.map(\.kind), ["passkey", "google"])
     }
 
+    // The view passes the provider it was last given: the first one's web
+    // session can be from before the view was in a window.
+    func testAddGoogleAsksTheProviderItIsGivenNotTheFirst() async throws {
+        let server = passkeyOnly()
+        let vm = SignInMethodsViewModel(client: makeClient(server), googleIDToken: { _ in
+            throw URLError(.unknown)
+        })
+        await vm.load()
+        await vm.addGoogle(using: { _ in "fresh.id.token" })
+        XCTAssertNil(vm.error)
+        XCTAssertEqual(try XCTUnwrap(server.linkBodies["google"])["id_token"], "fresh.id.token")
+    }
+
+    func testEveryKindHasAMenuImageAndOnlyGooglesAndClaudesKeepTheirColours() {
+        for kind in SignInMethodsViewModel.signInKinds {
+            let renderer = ImageRenderer(content: MethodKindIcon.menuImage(for: kind))
+            XCTAssertEqual(renderer.cgImage?.width, 22, kind)
+            XCTAssertEqual(MethodKindIcon.keepsItsColours(kind), ["google", "claude"].contains(kind), kind)
+        }
+    }
+
     // GitHub, X, Claude and ChatGPT: offered to add where the project
     // has them and the app has a return URL.
     func testAddingAProviderLinksItAndCancellingIsNoError() async {

@@ -187,7 +187,15 @@ public final class SignInMethodsViewModel: ObservableObject {
     }
 
     public func addGoogle() async {
-        guard let googleIDToken else { return }
+        await addGoogle(using: googleIDToken)
+    }
+
+    // addGoogle(using:) asks `provider`, not the one this model was made
+    // with. A view passes the one it was last given: a provider made on
+    // the view's first draw can hold a web session from before the view
+    // was in a window, which can never open its page.
+    func addGoogle(using provider: GoogleIDTokenProvider?) async {
+        guard let googleIDToken = provider else { return }
         await run {
             let nonce = AuthClient.makeNonce()
             let token: String?

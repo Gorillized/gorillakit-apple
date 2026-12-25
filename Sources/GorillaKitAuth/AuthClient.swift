@@ -617,8 +617,13 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
     // AuthError.mfaRequired: ask for the code and call again with
     // `mfaCode` (or `mfaRecoveryCode`). A passkey's answer works once,
     // so the system asks for the passkey again.
+    //
+    // `thisDeviceOnly` asks for the passkeys this device holds: where it
+    // has none, .passkeyCancelled is thrown and nothing shows. Without
+    // it the system then shows a QR code for another device to scan.
     public func signInWithPasskey(
-        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, termsAgreed: String? = nil
+        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, termsAgreed: String? = nil,
+        thisDeviceOnly: Bool = false
     ) async throws {
         let began = moments.next()
         let client = PasskeyClient(
@@ -632,7 +637,8 @@ public final class AuthClient: ObservableObject, @unchecked Sendable {
                 if moments.hasEnded(began) { throw CancellationError() }
             }
         )
-        let resp = try await client.signIn(mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode)
+        let resp = try await client.signIn(
+            mfaCode: mfaCode, mfaRecoveryCode: mfaRecoveryCode, thisDeviceOnly: thisDeviceOnly)
         try await saveSession(
             accessToken: resp.accessToken, refreshToken: resp.refreshToken,
             expiresIn: resp.expiresIn, principalID: resp.principalId, began: began)

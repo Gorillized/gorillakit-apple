@@ -158,7 +158,7 @@ final class AuthScreenPictureTests: XCTestCase {
     }
 
     // The circles card keeps its size from step to step: 476 by 300
-    // on a Mac, a credit card's shape on a phone. A step that cannot
+    // on a Mac, 369 by 280 on a phone. A step that cannot
     // fit grows it downwards.
     func testTheCirclesCardKeepsItsSize() {
         XCTAssertEqual(WindowCard.width(.circles, in: 900), 476)
@@ -167,7 +167,7 @@ final class AuthScreenPictureTests: XCTestCase {
         XCTAssertFalse(WindowCard.compact(width: 900, short: false))
         let phone = WindowCard.width(.circles, in: 393)
         XCTAssertEqual(phone, 369)
-        XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: phone), 233)
+        XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: phone), 280)
         XCTAssertEqual(WindowCard.width(.classic, in: 900), 348)
         XCTAssertEqual(WindowCard.minHeight(.classic, compact: false, width: 348), 0)
     }
@@ -179,7 +179,7 @@ final class AuthScreenPictureTests: XCTestCase {
     func testAPhoneOnItsSideGetsThePhoneCardAndKeepsItOnScreen() throws {
         XCTAssertTrue(WindowCard.compact(width: 874, short: true))
         XCTAssertEqual(WindowCard.width(.circles, short: true, in: 874), 369)
-        XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: 369, available: 402), 233)
+        XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: 369, available: 402), 280)
         // 190 points are left above the keyboard.
         XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: 369, available: 190), 166)
         XCTAssertEqual(WindowCard.minHeight(.circles, compact: true, width: 369, available: 60), WindowCard.leastHeight)

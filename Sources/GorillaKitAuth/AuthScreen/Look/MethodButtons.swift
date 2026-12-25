@@ -60,8 +60,6 @@ struct MethodCircle: View {
         self.action = action
     }
 
-    // column is the least width a circle's column takes.
-    static let column: CGFloat = 54
 
     // Colours is how one circle is painted.
     struct Colours: Equatable {
@@ -111,7 +109,7 @@ struct MethodCircle: View {
                     // it is overlapped, and it is never cut at the
                     // card's edge.
                     Text(AuthScreenStrings.lastUsed)
-                        .font(style.label(style.compact ? 11 : 10))
+                        .font(style.label(style.compact ? 12 : 10))
                         .foregroundStyle(style.palette.faint)
                         .lineLimit(1)
                         .fixedSize()
@@ -132,7 +130,7 @@ struct MethodCircle: View {
                             Circle().fill(Color.white).frame(width: side * 0.62, height: side * 0.62)
                         }
                         WayIcon(way)
-                            .frame(width: 20, height: 20)
+                            .frame(width: style.methodIcon, height: style.methodIcon)
                             .foregroundStyle(colours.ink)
                     }
                 }
@@ -141,12 +139,12 @@ struct MethodCircle: View {
                 // The name under a circle grows with the text, but
                 // stays a label.
                 Text(label)
-                    .font(style.label(11))
+                    .font(style.label(style.methodLabel))
                     .foregroundStyle(style.palette.muted)
                     .lineLimit(1)
                     .fixedSize()
             }
-            .frame(minWidth: MethodCircle.column)
+            .frame(minWidth: style.methodColumn)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressDim())

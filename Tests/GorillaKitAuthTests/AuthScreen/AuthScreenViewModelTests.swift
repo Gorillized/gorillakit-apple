@@ -1085,6 +1085,70 @@ final class AuthScreenViewModelTests: XCTestCase {
         await vm.signInWithPasskey()
         XCTAssertEqual(vm.state, .entry)
         XCTAssertNil(vm.error)
+        XCTAssertFalse(vm.noPasskeyHere)
+    }
+
+    // On a phone the window asks for the phone's own passkeys, says so
+    // when there is none, and shows the QR code only when asked to.
+    func testAPhoneWithNoPasskeyIsToldSoAndNotShownACode() async {
+        let before = AuthScreenViewModel.asksThisDeviceOnly
+        AuthScreenViewModel.asksThisDeviceOnly = true
+        defer { AuthScreenViewModel.asksThisDeviceOnly = before }
+        URLProtocolStub.reset { _ in
+            .init(statusCode: 200, data: Data(#"{"options":{"publicKey":{"challenge":"Y2hhbGxlbmdlLWJ5dGVz"}}}"#.utf8))
+        }
+        let driver = FakePasskeyDriver()
+        driver.assertError = AuthError.passkeyCancelled
+        let config = AuthConfig(baseURL: baseURL, webAuthnRPID: "example.com", keychainService: keychainService)
+        let client = AuthClient(
+            config: config, urlSession: URLProtocolStub.makeSession(),
+            appleDriver: FakeAppleDriver(), passkeyDriver: driver,
+            keychain: KeychainStorage(service: keychainService, accessGroup: nil), clock: { Date() })
+        let vm = makeViewModel(methods: [.passkey], client: client)
+        await vm.signInWithPasskey()
+        XCTAssertEqual(driver.askedHere, [true])
+        XCTAssertTrue(vm.noPasskeyHere)
+        XCTAssertNil(vm.error)
+        XCTAssertEqual(vm.state, .entry)
+
+        await vm.signInWithPasskey(fromAnotherDevice: true)
+        XCTAssertEqual(driver.askedHere, [true, false])
+        XCTAssertFalse(vm.noPasskeyHere)
+        XCTAssertNil(vm.error)
+
+        // The words belong to Sign in: they do not follow to Sign up,
+        // and a passkey from another device never makes an account.
+        await vm.signInWithPasskey()
+        XCTAssertTrue(vm.noPasskeyHere)
+        vm.show(.signUp)
+        XCTAssertFalse(vm.noPasskeyHere)
+        await vm.signInWithPasskey(fromAnotherDevice: true)
+        XCTAssertEqual(driver.askedHere, [true, false, true, false])
+    }
+
+    // The authenticator's step asks for the passkey the way it was
+    // asked for first: here, or from another device.
+    func testTheSecondAskingForAPasskeyIsLikeTheFirst() async {
+        let before = AuthScreenViewModel.asksThisDeviceOnly
+        AuthScreenViewModel.asksThisDeviceOnly = true
+        defer { AuthScreenViewModel.asksThisDeviceOnly = before }
+        for fromAnother in [false, true] {
+            URLProtocolStub.reset { request in
+                if request.url?.path == "/v1/sessions/webauthn" { return self.problem(401, "E_AUTH_MFA_REQUIRED") }
+                return .init(statusCode: 200, data: Data(#"{"options":{"publicKey":{"challenge":"Y2hhbGxlbmdlLWJ5dGVz"}}}"#.utf8))
+            }
+            let driver = FakePasskeyDriver()
+            let config = AuthConfig(baseURL: baseURL, webAuthnRPID: "example.com", keychainService: keychainService)
+            let client = AuthClient(
+                config: config, urlSession: URLProtocolStub.makeSession(),
+                appleDriver: FakeAppleDriver(), passkeyDriver: driver,
+                keychain: KeychainStorage(service: keychainService, accessGroup: nil), clock: { Date() })
+            let vm = makeViewModel(methods: [.passkey], client: client)
+            await vm.signInWithPasskey(fromAnotherDevice: fromAnother)
+            guard case .mfaPrompt = vm.state else { return XCTFail("state is \(vm.state)") }
+            await vm.submitMFA(code: "123456")
+            XCTAssertEqual(driver.askedHere, [!fromAnother, !fromAnother])
+        }
     }
 
     // MARK: - Setting up an authenticator

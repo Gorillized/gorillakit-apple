@@ -29,8 +29,9 @@ struct WindowSpinner: View {
     }
 }
 
-// RoundButton is the 30-point grey circle at the card's top right: an
-// X to close, a chevron to go back. Its tap target is 44 points.
+// RoundButton is the grey circle at the card's top right: an X to
+// close, a chevron to go back. It is drawn at 44 points on a phone and
+// at 30 elsewhere; its tap target is 44 everywhere.
 struct RoundButton: View {
     let glyph: Glyph
     let label: String
@@ -49,17 +50,17 @@ struct RoundButton: View {
         self.action = action
     }
 
-    static let side: CGFloat = 30
+    private var side: CGFloat { style.cornerButton }
 
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle().fill(style.palette.fill)
                 GlyphIcon(glyph)
-                    .frame(width: 15, height: 15)
+                    .frame(width: side > 40 ? 18 : 15, height: side > 40 ? 18 : 15)
                     .foregroundStyle(style.palette.muted)
             }
-            .frame(width: RoundButton.side, height: RoundButton.side)
+            .frame(width: side, height: side)
             .frame(width: WindowStyle.minTap, height: WindowStyle.minTap)
             .contentShape(Rectangle())
         }
@@ -68,7 +69,7 @@ struct RoundButton: View {
         .opacity(isEnabled ? 1 : 0.5)
         // The target reaches past the circle; the layout keeps the
         // circle's own size.
-        .padding(-(WindowStyle.minTap - RoundButton.side) / 2)
+        .padding(-(WindowStyle.minTap - side) / 2)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
     }
@@ -781,8 +782,6 @@ struct StepField<Extra: View>: View {
     var error: String?
     // errorBelow: the pill's error is said under it instead.
     var errorBelow: Bool = false
-    // short: the pill of the first screen, lower on a phone.
-    var short: Bool = false
     let buttonTitle: String
     let identifier: String
     // focuses: the field takes the keyboard as the step appears.
@@ -805,12 +804,11 @@ struct StepField<Extra: View>: View {
     init(
         label: String, text: Binding<String>, kind: Kind, placeholder: String = "",
         invalid: Bool = false, busy: Bool = false, dimmed: Bool = false, error: String? = nil,
-        errorBelow: Bool = false, short: Bool = false,
+        errorBelow: Bool = false,
         buttonTitle: String, identifier: String, focuses: Bool = true, lastUsed: Bool = false,
         onSubmit: @escaping () -> Void, @ViewBuilder extra: @escaping () -> Extra
     ) {
         self.errorBelow = errorBelow
-        self.short = short
         self.lastUsed = lastUsed
         self.label = label
         self._text = text
@@ -850,7 +848,7 @@ struct StepField<Extra: View>: View {
             }
             if lastUsed {
                 Text(AuthScreenStrings.lastUsed)
-                    .font(style.label(style.compact ? 11 : 10))
+                    .font(style.label(style.compact ? 12 : 10))
                     .foregroundStyle(style.palette.faint)
                     .lineLimit(1)
                     .fixedSize()
@@ -861,12 +859,12 @@ struct StepField<Extra: View>: View {
             HStack(spacing: 8) {
                 input
                 ArrowButton(
-                    size: short && style.compact ? 32 : 38, busy: busy, dimmed: dimmed, label: buttonTitle,
+                    size: style.arrowButton, busy: busy, dimmed: dimmed, label: buttonTitle,
                     action: onSubmit)
             }
             .padding(.leading, 20)
-            .padding(.trailing, short && style.compact ? 6 : 7)
-            .frame(minHeight: short && style.compact ? style.scaled(44) : style.fieldHeight)
+            .padding(.trailing, style.compact ? 6 : 7)
+            .frame(minHeight: style.fieldHeight)
             // The ring of a field that is not right is a filled
             // capsule under a smaller one.
             .background(Capsule().fill(style.palette.fill).padding(invalid ? 1.5 : 0))
@@ -961,13 +959,13 @@ extension StepField where Extra == EmptyView {
     init(
         label: String, text: Binding<String>, kind: Kind, placeholder: String = "",
         invalid: Bool = false, busy: Bool = false, dimmed: Bool = false, error: String? = nil,
-        errorBelow: Bool = false, short: Bool = false,
+        errorBelow: Bool = false,
         buttonTitle: String, identifier: String, focuses: Bool = true, lastUsed: Bool = false,
         onSubmit: @escaping () -> Void
     ) {
         self.init(
             label: label, text: text, kind: kind, placeholder: placeholder, invalid: invalid, busy: busy,
-            dimmed: dimmed, error: error, errorBelow: errorBelow, short: short, buttonTitle: buttonTitle, identifier: identifier, focuses: focuses,
+            dimmed: dimmed, error: error, errorBelow: errorBelow, buttonTitle: buttonTitle, identifier: identifier, focuses: focuses,
             lastUsed: lastUsed, onSubmit: onSubmit, extra: { EmptyView() })
     }
 }
@@ -1001,10 +999,10 @@ struct CodeSlots: View {
         self.onSubmit = onSubmit
     }
 
-    private var side: CGFloat { style.scaled(style.compact ? 40 : 42) }
+    private var side: CGFloat { style.scaled(style.codeSlot) }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: style.isCircles ? style.controls.digitGap : 8) {
             ForEach(0..<CodeSlots.length, id: \.self) { index in
                 slot(index)
             }

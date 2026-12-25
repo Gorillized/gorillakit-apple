@@ -41,11 +41,21 @@ final class FakePasskeyDriver: PasskeyDriver, @unchecked Sendable {
         )
     }
 
-    func assert(
-        rpID: String,
-        challenge: Data,
-        allowCredentials: [Data]
-    ) async throws -> PasskeyAssertionResult {
+    // askedHere: for each asking, whether it was for this device's own
+    // passkeys.
+    var askedHere: [Bool] = []
+
+    func assertHere(rpID: String, challenge: Data, allowCredentials: [Data]) async throws -> PasskeyAssertionResult {
+        askedHere.append(true)
+        return try answer(rpID: rpID, challenge: challenge, allowCredentials: allowCredentials)
+    }
+
+    func assert(rpID: String, challenge: Data, allowCredentials: [Data]) async throws -> PasskeyAssertionResult {
+        askedHere.append(false)
+        return try answer(rpID: rpID, challenge: challenge, allowCredentials: allowCredentials)
+    }
+
+    private func answer(rpID: String, challenge: Data, allowCredentials: [Data]) throws -> PasskeyAssertionResult {
         assertObservedRPID = rpID
         assertObservedChallenge = challenge
         assertObservedAllow = allowCredentials

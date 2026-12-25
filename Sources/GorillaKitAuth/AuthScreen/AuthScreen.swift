@@ -465,7 +465,6 @@ struct FirstView: View {
                             dimmed: viewModel.email.isEmpty,
                             error: invalid ? AuthScreenStrings.errorInvalidEmail : nil,
                             errorBelow: true,
-                            short: true,
                             buttonTitle: AuthScreenStrings.continueButton,
                             identifier: "auth.email",
                             focuses: FirstView.focusesEmail,
@@ -481,17 +480,39 @@ struct FirstView: View {
                         // side by side (large text, a narrow phone).
                         // Each line's first circle starts at the
                         // card's left edge, however wide the name
-                        // under it.
-                        FlowRow(spacing: 7, lineSpacing: 12, overhang: style.cardPadH - 4) {
+                        // under it; on a phone the lines are centred.
+                        FlowRow(
+                            spacing: style.controls.columnGap, lineSpacing: 12, overhang: style.cardPadH - 4,
+                            centred: style.compact
+                        ) {
                             ForEach(others, id: \.self) { way in
                                 circle(way)
                             }
                         }
                         .disabled(viewModel.isBusy)
                     }
+                    if viewModel.noPasskeyHere {
+                        noPasskey
+                    }
                 }
             }
         }
+    }
+
+    // noPasskey is said where the QR code would have been shown.
+    private var noPasskey: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(AuthScreenStrings.noPasskeyHere)
+                .font(style.small)
+                .foregroundStyle(style.palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("auth.passkey.none")
+                .onAppear { AccessibilityNotification.Announcement(AuthScreenStrings.noPasskeyHere).post() }
+            TextLink(
+                AuthScreenStrings.passkeyFromAnotherDevice, identifier: "auth.passkey.anotherDevice",
+                action: { Task { await viewModel.signInWithPasskey(fromAnotherDevice: true) } })
+        }
+        .disabled(viewModel.isBusy)
     }
 
     private func circle(_ way: AuthScreenMethod) -> some View {
@@ -553,6 +574,10 @@ struct FirstView: View {
                         .padding(.top, way == buttons.first && !(viewModel.showsEmail && emailFirst) && !buttonsMessage ? 22 : 10)
                         .disabled(viewModel.isBusy)
                         .transition(.opacity)
+                }
+                if viewModel.noPasskeyHere {
+                    noPasskey
+                        .padding(.top, 12)
                 }
                 if !viewModel.showsEmail || emailFirst {
                     if !viewModel.showsEmail, !buttonsMessage, let message {
@@ -799,6 +824,7 @@ struct EmailCodeView: View {
     }
 
     private var expired: Bool { entry.phase == .expired }
+    @Environment(\.verticalSizeClass) private var height
     private var checking: Bool { viewModel.activity == .code }
     private var sending: Bool { viewModel.activity == .resend }
     private var whole: Bool { viewModel.code.count == CodeSlots.length }
@@ -872,6 +898,24 @@ struct EmailCodeView: View {
                 title: sending ? AuthScreenStrings.codeSending : AuthScreenStrings.codeResend,
                 busy: sending, identifier: "auth.primary"
             ) { Task { await viewModel.resendCode() } }
+        } else if style.compact {
+            // The six digits take the phone card's whole width; the
+            // button is under them. Its room is kept, as the arrow's is,
+            // but not on a phone on its side, where the keyboard leaves
+            // no room to keep.
+            VStack(spacing: 12) {
+                slots
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if whole || checking || height != .compact {
+                    MainButton(
+                        title: checking ? AuthScreenStrings.codeChecking : AuthScreenStrings.continueButton,
+                        busy: checking, dimmed: sending, identifier: "auth.primary"
+                    ) { Task { await viewModel.submitCode() } }
+                    .opacity(whole || checking ? 1 : 0)
+                    .disabled(sending || !(whole || checking))
+                    .accessibilityHidden(!(whole || checking))
+                }
+            }
         } else {
             HStack(spacing: 10) {
                 slots

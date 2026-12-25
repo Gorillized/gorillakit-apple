@@ -119,18 +119,18 @@ internal final class PasskeyClient: @unchecked Sendable {
     // the access + refresh tokens and the resolved principal id. A
     // challenge works once, so a sign-in sent again with the
     // authenticator code runs the whole ceremony again.
-    func signIn(mfaCode: String? = nil, mfaRecoveryCode: String? = nil) async throws -> PostSessionWebAuthnResponse {
+    // `thisDeviceOnly` never offers a passkey from another device.
+    func signIn(
+        mfaCode: String? = nil, mfaRecoveryCode: String? = nil, thisDeviceOnly: Bool = false
+    ) async throws -> PostSessionWebAuthnResponse {
         let beginResp = try await postBegin(
             path: "/v1/factors/webauthn/assertion/begin",
             authToken: nil,
             body: EmptyBody()
         )
         let begin = try parseAssertionBegin(beginResp)
-        let assertion = try await driver.assert(
-            rpID: rpID,
-            challenge: begin.challenge,
-            allowCredentials: begin.allowCredentialIDs
-        )
+        let ask = thisDeviceOnly ? driver.assertHere : driver.assert
+        let assertion = try await ask(rpID, begin.challenge, begin.allowCredentialIDs)
         try afterSheet()
         return try await postRaw(
             path: "/v1/sessions/webauthn",

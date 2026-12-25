@@ -38,8 +38,10 @@ struct WindowStyle: DynamicProperty {
     #endif
     // phoneWidth: a window narrower than this draws the phone's sizes.
     static let phoneWidth: CGFloat = 520
-    // cardRatio is a credit card's width over its height.
-    static let cardRatio: CGFloat = 369.0 / 233.0
+    // phoneRatio is the phone card's width over its height. It is
+    // taller than the credit card of the full size (476 by 300): the
+    // controls are drawn for a thumb, and the first screen fits.
+    static let phoneRatio: CGFloat = 369.0 / 280.0
 
     var compact: Bool { isCompact }
     var layout: AuthScreenLayout { theme.effectiveLayout }
@@ -119,11 +121,33 @@ struct WindowStyle: DynamicProperty {
 
     // MARK: Sizes
 
-    var headIcon: CGFloat { compact ? 38 : 46 }
+    // Controls are the sizes of what is pressed, as drawn.
+    struct Controls: Equatable {
+        var circle, column, columnGap, icon, label, corner, arrow, digit, digitGap: CGFloat
+
+        // On a phone everything pressed is drawn at 44 points or more,
+        // not only its tap target: a control that looks small is hard
+        // to press. Five circles, and six digits, fit a 393 point phone.
+        static let phone = Controls(
+            circle: 56, column: 60, columnGap: 5, icon: 24, label: 13, corner: 44, arrow: 44, digit: 44, digitGap: 6)
+        static let full = Controls(
+            circle: 48, column: 54, columnGap: 7, icon: 20, label: 11, corner: 30, arrow: 38, digit: 42, digitGap: 8)
+    }
+
+    // controls: the classic layout draws the full size's everywhere.
+    var controls: Controls { isCircles && compact ? .phone : .full }
+
+    var headIcon: CGFloat { compact ? 44 : 46 }
     var headGap: CGFloat { compact ? 11 : 14 }
-    var methodCircle: CGFloat { compact ? 44 : 48 }
-    var buttonHeight: CGFloat { scaled(isCircles ? (compact ? 44 : 50) : 46) }
-    var fieldHeight: CGFloat { scaled(isCircles ? (compact ? 48 : 52) : 46) }
+    var methodCircle: CGFloat { controls.circle }
+    var methodColumn: CGFloat { controls.column }
+    var methodIcon: CGFloat { controls.icon }
+    var methodLabel: CGFloat { controls.label }
+    var cornerButton: CGFloat { controls.corner }
+    var arrowButton: CGFloat { controls.arrow }
+    var codeSlot: CGFloat { controls.digit }
+    var buttonHeight: CGFloat { scaled(isCircles ? 50 : 46) }
+    var fieldHeight: CGFloat { scaled(isCircles ? (compact ? 56 : 52) : 46) }
     var disabledOpacity: Double { isCircles ? 0.35 : 0.4 }
 
     // MARK: The card
@@ -169,7 +193,7 @@ enum WindowCard {
         _ layout: AuthScreenLayout, compact: Bool, width: CGFloat, available: CGFloat = .infinity
     ) -> CGFloat {
         guard layout == .circles else { return 0 }
-        let fixed = compact ? (width / WindowStyle.cardRatio).rounded() : circlesHeight
+        let fixed = compact ? (width / WindowStyle.phoneRatio).rounded() : circlesHeight
         return min(fixed, max(leastHeight, available - 2 * margin))
     }
 }
@@ -296,11 +320,16 @@ struct GrowingCard: Layout {
 // guide where the item gives one (a circle is centred over a name that
 // may be wider), else with its own left edge. The width the guide
 // hangs out by is the item's to spare: `overhang` is the most of it
-// the row lets past its edge.
+// the row lets past its edge. `centred` puts each line in the middle
+// of the width instead.
 struct FlowRow: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat = 8
     var overhang: CGFloat = 0
+    var centred = false
+
+    // lineX is where a centred line of `line` begins in `width`.
+    static func lineX(line: CGFloat, in width: CGFloat) -> CGFloat { max(0, (width - line) / 2) }
 
     // start is how far left of the edge a line's first item is placed.
     private func start(_ first: LayoutSubviews.Element, width: CGFloat) -> CGFloat {
@@ -312,13 +341,18 @@ struct FlowRow: Layout {
         let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
         let width = rows.map(\.width).max() ?? 0
         let height = rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1))
+        // A centred row takes the width it is offered, to be centred in.
+        if centred, let offered = proposal.width, offered.isFinite {
+            return CGSize(width: offered, height: height)
+        }
         return CGSize(width: proposal.width.map { min($0, max(width, 0)) } ?? width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX - (row.items.first.map { start(subviews[$0], width: bounds.width) } ?? 0)
+            var x = centred ? bounds.minX + FlowRow.lineX(line: row.width, in: bounds.width)
+                : bounds.minX - (row.items.first.map { start(subviews[$0], width: bounds.width) } ?? 0)
             for index in row.items {
                 var size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
                 size.width = min(size.width, bounds.width)

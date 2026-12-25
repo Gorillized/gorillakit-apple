@@ -275,6 +275,10 @@ internal enum AuthScreenStrings {
         "Couldn't read the server's response. Please try again.")
     static let errorPasskeyCancelled = localized("auth.error.passkeyCancelled",
         "Passkey sign-in was cancelled.")
+    static let noPasskeyHere = localized("auth.passkey.noneHere",
+        "No passkey on this device yet? Sign in another way, then add one to your account.")
+    static let passkeyFromAnotherDevice = localized("auth.passkey.anotherDevice",
+        "Use a passkey from another device")
     static let errorPasskeyFailed = localized("auth.error.passkeyFailed",
         "Passkey sign-in failed. Please try again.")
     static let errorPasskeyAlreadyRegistered = localized("auth.error.passkeyAlreadyRegistered",

@@ -310,6 +310,17 @@ final class SignInWindowLookTests: XCTestCase {
     // A tiny label grows with the text only so far.
     func testTinyLabelsStopGrowingWithTheText() {
         XCTAssertEqual(WindowStyle.labelLimit, 1.6)
+        // A phone's row of circles is centred; one too wide stays in.
+        XCTAssertEqual(FlowRow.lineX(line: 190, in: 329), 69.5)
+        XCTAssertEqual(FlowRow.lineX(line: 400, in: 329), 0)
+        // What is pressed on a phone is drawn at 44 or more, and five
+        // ways in and six digits fit one row of a 393 point phone.
+        let phone = WindowStyle.Controls.phone
+        XCTAssertEqual(phone.circle, 56)
+        XCTAssertTrue([phone.corner, phone.arrow, phone.digit].allSatisfy { $0 >= WindowStyle.minTap })
+        let room: CGFloat = 393 - 2 * 12 - 2 * 20
+        XCTAssertLessThanOrEqual(5 * phone.column + 4 * phone.columnGap - (phone.column - phone.circle) / 2, room)
+        XCTAssertLessThanOrEqual(6 * phone.digit + 5 * phone.digitGap, room)
         XCTAssertFalse(WindowStyle.fade > 0.25, "the cross-fade is about 200 ms")
     }
     #endif

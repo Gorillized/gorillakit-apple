@@ -50,6 +50,21 @@ internal protocol PasskeyDriver: Sendable {
         challenge: Data,
         allowCredentials: [Data]
     ) async throws -> PasskeyAssertionResult
+
+    // assertHere is `assert` with the passkeys this device holds only:
+    // with none it throws .passkeyCancelled and shows nothing, instead
+    // of a QR code for another device to scan.
+    func assertHere(
+        rpID: String,
+        challenge: Data,
+        allowCredentials: [Data]
+    ) async throws -> PasskeyAssertionResult
+}
+
+extension PasskeyDriver {
+    func assertHere(rpID: String, challenge: Data, allowCredentials: [Data]) async throws -> PasskeyAssertionResult {
+        try await assert(rpID: rpID, challenge: challenge, allowCredentials: allowCredentials)
+    }
 }
 
 #if canImport(AuthenticationServices) && (os(iOS) || os(macOS))
@@ -87,6 +102,25 @@ internal final class ProductionPasskeyDriver: PasskeyDriver {
         challenge: Data,
         allowCredentials: [Data]
     ) async throws -> PasskeyAssertionResult {
+        try await assert(rpID: rpID, challenge: challenge, allowCredentials: allowCredentials, options: [])
+    }
+
+    func assertHere(
+        rpID: String,
+        challenge: Data,
+        allowCredentials: [Data]
+    ) async throws -> PasskeyAssertionResult {
+        try await assert(
+            rpID: rpID, challenge: challenge, allowCredentials: allowCredentials,
+            options: .preferImmediatelyAvailableCredentials)
+    }
+
+    private func assert(
+        rpID: String,
+        challenge: Data,
+        allowCredentials: [Data],
+        options: ASAuthorizationController.RequestOptions
+    ) async throws -> PasskeyAssertionResult {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PasskeyAssertionResult, Error>) in
             Task { @MainActor in
                 let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpID)
@@ -95,7 +129,7 @@ internal final class ProductionPasskeyDriver: PasskeyDriver {
                     ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
                 }
                 let coordinator = PasskeyCoordinator(mode: .assert, continuation: cont)
-                coordinator.run(request: request)
+                coordinator.run(request: request, options: options)
             }
         }
     }
@@ -120,13 +154,13 @@ private final class PasskeyCoordinator: NSObject, ASAuthorizationControllerDeleg
         self.assertionCont = continuation
     }
 
-    func run(request: ASAuthorizationRequest) {
+    func run(request: ASAuthorizationRequest, options: ASAuthorizationController.RequestOptions = []) {
         self.selfRef = self
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
         self.controller = controller
-        controller.performRequests()
+        controller.performRequests(options: options)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
